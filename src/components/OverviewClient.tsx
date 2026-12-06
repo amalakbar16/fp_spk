@@ -7,49 +7,19 @@ import {
   Scale,
   Smartphone,
   Trophy,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import {
   formatCriterionRawValue,
   formatDecimal,
   formatPercent,
   formatRupiah,
 } from "@/lib/format";
-import type { SpkPayload } from "@/lib/types";
+import { useSpkData } from "./SpkDataProvider";
 
 export function OverviewClient() {
-  const [data, setData] = useState<SpkPayload | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      try {
-        setLoading(true);
-        const res = await fetch("/api/spk", { cache: "no-store" });
-        const json = (await res.json()) as SpkPayload & { error?: string };
-        if (!res.ok) {
-          throw new Error(json.error || "Gagal memuat data SPK.");
-        }
-        if (active) {
-          setData(json);
-          setError(null);
-        }
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { data, loading, error } = useSpkData();
 
   if (loading && !data) {
     return (
@@ -94,18 +64,19 @@ export function OverviewClient() {
               SPK Pemilihan Smartphone Bagi Mahasiswa
             </h1>
             <p className="text-sm text-slate-600 max-w-2xl">
-              Alur terstruktur: agregasi kuesioner responden dengan{" "}
-              <strong>Geometric Mean</strong>, pembobotan kriteria dengan{" "}
-              <strong>AHP</strong>, dan pemeringkatan alternatif dengan{" "}
-              <strong>SAW</strong>.
+              Alur terstruktur: data kuesioner <strong>Responden</strong> &rarr;
+              pembobotan <strong>Geometric Mean</strong> &rarr; uji konsistensi{" "}
+              <strong>Perhitungan AHP</strong> &rarr; pemeringkatan{" "}
+              <strong>Perhitungan SAW</strong>.
             </p>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
             <Link
-              href="/ahp"
+              href="/responden"
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              <span>Geometric Mean &amp; AHP</span>
+              <Users className="h-4 w-4 text-slate-600" />
+              <span>Responden</span>
             </Link>
             <Link
               href="/saw"

@@ -5,7 +5,18 @@ import {
   computeGroupGeometricAhp,
 } from "./ahp.ts";
 import { calculateCameraScore } from "./camera-score.ts";
-import { getPool } from "./db.ts";
+import {
+  computeNextAlternativeCode,
+  computeNextRespondentCode,
+} from "./codes.ts";
+import {
+  clearSpkStateCache,
+  getPool,
+  getSpkCacheState,
+  getSpkInFlightPromise,
+  setSpkCacheState,
+  setSpkInFlightPromise,
+} from "./db.ts";
 import { computeSaw } from "./saw.ts";
 import {
   ensureDatabaseInitialized,
@@ -96,13 +107,44 @@ function mapAlternative(row: AlternativeRow): Alternative {
   };
 }
 
-export async function getAllCriteria(): Promise<Criterion[]> {
-  await ensureDatabaseInitialized();
+async function queryCriteriaRows(): Promise<Criterion[]> {
   const pool = getPool();
   const [rows] = await pool.query<CriterionRow[]>(
     "SELECT id, code, name, attribute_type, unit, scale_description, sort_order FROM criteria ORDER BY sort_order ASC, id ASC"
   );
   return rows.map(mapCriterion);
+}
+
+async function queryAlternativeRows(): Promise<Alternative[]> {
+  const pool = getPool();
+  const [rows] = await pool.query<AlternativeRow[]>(
+    `SELECT id, code, name, price, processor_score, ram_gb, storage_gb, battery_mah, camera_score,
+            cam_main_mp, cam_uw_mp, cam_tele_mp, cam_front_mp, cam_lens, cam_ois, cam_video
+     FROM alternatives`
+  );
+  return rows
+    .map(mapAlternative)
+    .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+}
+
+async function queryRespondentAndComparisonRows(): Promise<
+  [AhpRespondentRow[], AhpRespondentComparisonRow[]]
+> {
+  const pool = getPool();
+  const [[respRows], [compRows]] = await Promise.all([
+    pool.query<AhpRespondentRow[]>(
+      "SELECT id, code, name, role, submitted_at FROM ahp_respondents"
+    ),
+    pool.query<AhpRespondentComparisonRow[]>(
+      "SELECT respondent_id, row_criterion_id, col_criterion_id, value FROM ahp_respondent_comparisons"
+    ),
+  ]);
+  return [respRows, compRows];
+}
+
+export async function getAllCriteria(): Promise<Criterion[]> {
+  await ensureDatabaseInitialized();
+  return queryCriteriaRows();
 }
 
 export async function updateCriterion(input: {
@@ -126,33 +168,16 @@ export async function updateCriterion(input: {
       input.id,
     ]
   );
-  return getAllCriteria();
+  clearSpkStateCache();
+  return queryCriteriaRows();
 }
 
 export async function getAllAlternatives(): Promise<Alternative[]> {
   await ensureDatabaseInitialized();
-  const pool = getPool();
-  const [rows] = await pool.query<AlternativeRow[]>(
-    `SELECT id, code, name, price, processor_score, ram_gb, storage_gb, battery_mah, camera_score,
-            cam_main_mp, cam_uw_mp, cam_tele_mp, cam_front_mp, cam_lens, cam_ois, cam_video
-     FROM alternatives`
-  );
-  return rows
-    .map(mapAlternative)
-    .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+  return queryAlternativeRows();
 }
 
-export function computeNextAlternativeCode(alternatives: Alternative[]): string {
-  let maxNum = 0;
-  for (const alt of alternatives) {
-    const match = /^A(\d+)$/i.exec(alt.code.trim());
-    if (match) {
-      const n = Number(match[1]);
-      if (n > maxNum) maxNum = n;
-    }
-  }
-  return `A${maxNum + 1}`;
-}
+export { computeNextAlternativeCode };
 
 export interface AlternativeInput {
   code?: string;
@@ -181,10 +206,10 @@ function resolveAlternativeValues(input: AlternativeInput) {
 
   const numericChecks: Array<[string, number, boolean]> = [
     ["Harga", input.price, true],
-    ["Prosesor", input.processorScore, true],
-    ["RAM", input.ramGb, true],
-    ["Penyimpanan", input.storageGb, true],
-    ["Kapasitas Baterai", input.batteryMah, true],
+    ["Prosesor", input.processorScore, false],
+    ["RAM", input.ramGb, false],
+    ["Penyimpanan", input.storageGb, false],
+    ["Kapasitas Baterai", input.batteryMah, false],
   ];
 
   for (const [label, val, mustPositive] of numericChecks) {
@@ -277,6 +302,7 @@ export async function createAlternative(
      FROM alternatives WHERE id = ?`,
     [res.insertId]
   );
+  clearSpkStateCache();
   return mapAlternative(rows[0]);
 }
 
@@ -324,6 +350,7 @@ export async function updateAlternative(
   if (rows.length === 0) {
     throw new Error("Alternatif tidak ditemukan.");
   }
+  clearSpkStateCache();
   return mapAlternative(rows[0]);
 }
 
@@ -337,6 +364,7 @@ export async function deleteAlternative(id: number): Promise<void> {
   if (res.affectedRows === 0) {
     throw new Error("Alternatif tidak ditemukan.");
   }
+  clearSpkStateCache();
 }
 
 export interface AhpRespondentInput {
@@ -382,19 +410,7 @@ function formatSqlDateString(value: string | Date): string {
   return String(value);
 }
 
-export function computeNextRespondentCode(
-  respondents: Array<{ code: string }>
-): string {
-  let maxNum = 0;
-  for (const r of respondents) {
-    const match = /^R(\d+)$/i.exec(r.code.trim());
-    if (match) {
-      const n = Number(match[1]);
-      if (n > maxNum) maxNum = n;
-    }
-  }
-  return `R${maxNum + 1}`;
-}
+export { computeNextRespondentCode };
 
 function normalizeUpperPairsInput(
   criteria: Criterion[],
@@ -442,19 +458,11 @@ function normalizeUpperPairsInput(
   return results;
 }
 
-export async function getAllAhpRespondents(
-  preloadedCriteria?: Criterion[]
+function buildAhpRespondentsFromRows(
+  criteria: Criterion[],
+  respRows: AhpRespondentRow[],
+  compRows: AhpRespondentComparisonRow[]
 ) {
-  const criteria = preloadedCriteria ?? (await getAllCriteria());
-  const pool = getPool();
-
-  const [respRows] = await pool.query<AhpRespondentRow[]>(
-    "SELECT id, code, name, role, submitted_at FROM ahp_respondents"
-  );
-  const [compRows] = await pool.query<AhpRespondentComparisonRow[]>(
-    "SELECT respondent_id, row_criterion_id, col_criterion_id, value FROM ahp_respondent_comparisons"
-  );
-
   const criterionById = new Map<number, Criterion>();
   const indexById = new Map<number, number>();
   criteria.forEach((c, idx) => {
@@ -528,6 +536,17 @@ export async function getAllAhpRespondents(
   };
 }
 
+export async function getAllAhpRespondents(
+  preloadedCriteria?: Criterion[]
+) {
+  await ensureDatabaseInitialized();
+  const [criteria, [respRows, compRows]] = await Promise.all([
+    preloadedCriteria ? Promise.resolve(preloadedCriteria) : queryCriteriaRows(),
+    queryRespondentAndComparisonRows(),
+  ]);
+  return buildAhpRespondentsFromRows(criteria, respRows, compRows);
+}
+
 export async function createAhpRespondent(
   input: AhpRespondentInput
 ): Promise<AhpRespondent> {
@@ -574,6 +593,7 @@ export async function createAhpRespondent(
     conn.release();
   }
 
+  clearSpkStateCache();
   const updated = await getAllAhpRespondents(criteria);
   const created = updated.respondents.find((r) => r.id === newId);
   if (!created) {
@@ -639,6 +659,7 @@ export async function updateAhpRespondent(
     conn.release();
   }
 
+  clearSpkStateCache();
   const updated = await getAllAhpRespondents(criteria);
   const found = updated.respondents.find((r) => r.id === id);
   if (!found) {
@@ -664,27 +685,66 @@ export async function deleteAhpRespondent(id: number): Promise<void> {
   if (res.affectedRows === 0) {
     throw new Error("Responden tidak ditemukan.");
   }
+  clearSpkStateCache();
 }
 
 export async function resetAhpRespondents() {
   await ensureDatabaseInitialized();
   await seedDefaultAhpRespondents(true);
+  clearSpkStateCache();
   return getAllAhpRespondents();
 }
 
-export async function getFullSpkState(): Promise<SpkPayload> {
-  const [criteria, alternatives] = await Promise.all([
-    getAllCriteria(),
-    getAllAlternatives(),
-  ]);
-  const { respondents, groupAhp } = await getAllAhpRespondents(criteria);
-  const saw = computeSaw(criteria, alternatives, groupAhp.weights);
+const SPK_CACHE_TTL_MS = 30_000;
 
-  return {
-    criteria,
-    respondents,
-    ahp: groupAhp,
-    alternatives,
-    saw,
-  };
+export async function getFullSpkState(options?: {
+  bypassCache?: boolean;
+}): Promise<SpkPayload> {
+  const now = Date.now();
+  if (!options?.bypassCache) {
+    const cached = getSpkCacheState();
+    if (cached && cached.expiresAt > now) {
+      return cached.payload as SpkPayload;
+    }
+    const inFlight = getSpkInFlightPromise<SpkPayload>();
+    if (inFlight) {
+      return inFlight;
+    }
+  }
+
+  const promise = (async () => {
+    await ensureDatabaseInitialized();
+    const [criteria, alternatives, [respRows, compRows]] = await Promise.all([
+      queryCriteriaRows(),
+      queryAlternativeRows(),
+      queryRespondentAndComparisonRows(),
+    ]);
+    const { respondents, groupAhp } = buildAhpRespondentsFromRows(
+      criteria,
+      respRows,
+      compRows
+    );
+    const saw = computeSaw(criteria, alternatives, groupAhp.weights);
+
+    return {
+      criteria,
+      respondents,
+      ahp: groupAhp,
+      alternatives,
+      saw,
+    } satisfies SpkPayload;
+  })();
+
+  setSpkInFlightPromise(promise);
+  try {
+    const payload = await promise;
+    if (getSpkInFlightPromise() === promise) {
+      setSpkCacheState(payload, Date.now() + SPK_CACHE_TTL_MS);
+    }
+    return payload;
+  } finally {
+    if (getSpkInFlightPromise() === promise) {
+      setSpkInFlightPromise(undefined);
+    }
+  }
 }

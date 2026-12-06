@@ -1,26 +1,25 @@
 "use client";
 
 import {
+  ArrowRight,
   Edit3,
   Plus,
   Search,
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
 import {
   CAMERA_LENS_OPTIONS,
   CAMERA_OIS_OPTIONS,
   CAMERA_VIDEO_OPTIONS,
   calculateCameraScore,
 } from "@/lib/camera-score";
+import { computeNextAlternativeCode } from "@/lib/codes";
 import { formatDecimal, formatRupiah } from "@/lib/format";
 import type { Alternative } from "@/lib/types";
-
-interface AlternativesPayload {
-  alternatives: Alternative[];
-  nextCode: string;
-}
+import { useSpkData } from "./SpkDataProvider";
 
 interface AltFormState {
   id: number | null;
@@ -88,61 +87,22 @@ function formFromAlternative(alt: Alternative): AltFormState {
 }
 
 export function AlternativesClient() {
-  const [alternatives, setAlternatives] = useState<Alternative[]>([]);
-  const [nextCode, setNextCode] = useState("A21");
+  const { data, loading, error: loadError, refreshSpk } = useSpkData();
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const [form, setForm] = useState<AltFormState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Alternative | null>(null);
 
-  async function fetchAlternatives() {
-    try {
-      const res = await fetch("/api/alternatives", { cache: "no-store" });
-      const json = (await res.json()) as AlternativesPayload & {
-        error?: string;
-      };
-      if (!res.ok) throw new Error(json.error || "Gagal memuat alternatif.");
-      setAlternatives(json.alternatives);
-      setNextCode(json.nextCode);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    let active = true;
-    async function init() {
-      try {
-        const res = await fetch("/api/alternatives", { cache: "no-store" });
-        const json = (await res.json()) as AlternativesPayload & {
-          error?: string;
-        };
-        if (!res.ok) throw new Error(json.error || "Gagal memuat alternatif.");
-        if (active) {
-          setAlternatives(json.alternatives);
-          setNextCode(json.nextCode);
-          setError(null);
-        }
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    init();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const alternatives = useMemo(() => data?.alternatives ?? [], [data?.alternatives]);
+  const nextCode = useMemo(
+    () => computeNextAlternativeCode(alternatives),
+    [alternatives]
+  );
+  const error = actionError || loadError;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -171,7 +131,8 @@ export function AlternativesClient() {
     if (!form) return;
     try {
       setSaving(true);
-      setError(null);
+      setModalError(null);
+      setActionError(null);
       const payload = {
         code: form.code.trim(),
         name: form.name.trim(),
@@ -214,9 +175,12 @@ export function AlternativesClient() {
           : `Data ${json.alternative?.code} (${json.alternative?.name}) berhasil ditambahkan.`
       );
       setForm(null);
-      await fetchAlternatives();
+      setModalError(null);
+      await refreshSpk({ silent: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menyimpan data.");
+      setModalError(
+        err instanceof Error ? err.message : "Gagal menyimpan data."
+      );
     } finally {
       setSaving(false);
     }
@@ -226,7 +190,8 @@ export function AlternativesClient() {
     if (!deleteTarget) return;
     try {
       setSaving(true);
-      setError(null);
+      setModalError(null);
+      setActionError(null);
       const res = await fetch(`/api/alternatives/${deleteTarget.id}`, {
         method: "DELETE",
       });
@@ -236,9 +201,11 @@ export function AlternativesClient() {
         `Alternatif ${deleteTarget.code} (${deleteTarget.name}) telah dihapus.`
       );
       setDeleteTarget(null);
-      await fetchAlternatives();
+      await refreshSpk({ silent: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menghapus data.");
+      setActionError(
+        err instanceof Error ? err.message : "Gagal menghapus data."
+      );
     } finally {
       setSaving(false);
     }
@@ -257,17 +224,27 @@ export function AlternativesClient() {
             RAM, Penyimpanan, Baterai, dan Skor Kamera otomatis).
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setError(null);
-            setForm(createEmptyForm(nextCode));
-          }}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 shrink-0 self-start md:self-center"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Tambah Alternatif</span>
-        </button>
+        <div className="flex flex-wrap gap-2 shrink-0 self-start md:self-center">
+          <Link
+            href="/saw"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <span>Perhitungan SAW</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setActionError(null);
+              setModalError(null);
+              setForm(createEmptyForm(nextCode));
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Tambah Alternatif</span>
+          </button>
+        </div>
       </section>
 
       {error && (
@@ -356,7 +333,8 @@ export function AlternativesClient() {
                         <button
                           type="button"
                           onClick={() => {
-                            setError(null);
+                            setActionError(null);
+                            setModalError(null);
                             setForm(formFromAlternative(alt));
                           }}
                           className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
@@ -404,7 +382,10 @@ export function AlternativesClient() {
               </h3>
               <button
                 type="button"
-                onClick={() => setForm(null)}
+                onClick={() => {
+                  setForm(null);
+                  setModalError(null);
+                }}
                 className="text-slate-400 hover:text-slate-600"
               >
                 <X className="h-5 w-5" />
@@ -412,6 +393,11 @@ export function AlternativesClient() {
             </div>
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+              {modalError && (
+                <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                  {modalError}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -462,7 +448,7 @@ export function AlternativesClient() {
                   <input
                     type="number"
                     required
-                    min={1}
+                    min={0}
                     step="any"
                     value={form.processorScore}
                     onChange={(e) =>
@@ -478,7 +464,7 @@ export function AlternativesClient() {
                   <input
                     type="number"
                     required
-                    min={1}
+                    min={0}
                     step="any"
                     value={form.batteryMah}
                     onChange={(e) =>
@@ -494,7 +480,7 @@ export function AlternativesClient() {
                   <input
                     type="number"
                     required
-                    min={1}
+                    min={0}
                     step="any"
                     value={form.ramGb}
                     onChange={(e) => setForm({ ...form, ramGb: e.target.value })}
@@ -508,7 +494,7 @@ export function AlternativesClient() {
                   <input
                     type="number"
                     required
-                    min={1}
+                    min={0}
                     step="any"
                     value={form.storageGb}
                     onChange={(e) =>
@@ -729,7 +715,10 @@ export function AlternativesClient() {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setForm(null)}
+                  onClick={() => {
+                    setForm(null);
+                    setModalError(null);
+                  }}
                   className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Batal

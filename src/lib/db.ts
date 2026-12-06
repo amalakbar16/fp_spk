@@ -104,9 +104,16 @@ function buildBaseOptions(cfg: DbConfig): PoolOptions {
   };
 }
 
+export interface SpkPayloadCacheEntry {
+  payload: unknown;
+  expiresAt: number;
+}
+
 const globalForMysql = globalThis as unknown as {
   __spkMysqlPool?: Pool;
   __spkDbReadyPromise?: Promise<void>;
+  __spkPayloadCache?: SpkPayloadCacheEntry;
+  __spkInFlightPromise?: Promise<unknown>;
 };
 
 export function createPoolWithoutDatabase(): Pool {
@@ -138,6 +145,8 @@ export function getPool(): Pool {
       database: cfg.database,
       waitForConnections: true,
       connectionLimit: 10,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10000,
       namedPlaceholders: false,
     });
   }
@@ -146,4 +155,27 @@ export function getPool(): Pool {
 
 export function getInitLockState() {
   return globalForMysql;
+}
+
+export function getSpkCacheState(): SpkPayloadCacheEntry | undefined {
+  return globalForMysql.__spkPayloadCache;
+}
+
+export function setSpkCacheState(payload: unknown, expiresAt: number): void {
+  globalForMysql.__spkPayloadCache = { payload, expiresAt };
+}
+
+export function clearSpkStateCache(): void {
+  globalForMysql.__spkPayloadCache = undefined;
+  globalForMysql.__spkInFlightPromise = undefined;
+}
+
+export function getSpkInFlightPromise<T>(): Promise<T> | undefined {
+  return globalForMysql.__spkInFlightPromise as Promise<T> | undefined;
+}
+
+export function setSpkInFlightPromise<T>(
+  promise: Promise<T> | undefined
+): void {
+  globalForMysql.__spkInFlightPromise = promise;
 }

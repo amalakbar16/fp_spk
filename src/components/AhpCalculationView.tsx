@@ -1,46 +1,32 @@
 "use client";
 
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import type { ReactNode } from "react";
-import { closestSaatyValue, SAATY_SCALE_OPTIONS } from "@/lib/ahp";
-import { formatDecimal, formatPercent, formatSaatyValue } from "@/lib/format";
+import { formatDecimal, formatPercent } from "@/lib/format";
 import type { AhpResult, Criterion } from "@/lib/types";
 
 interface AhpCalculationViewProps {
-  title: string;
-  subtitle: string;
   criteria: Criterion[];
   ahp: AhpResult;
-  editable?: boolean;
-  showFractionLabels?: boolean;
-  onPairChange?: (rowIdx: number, colIdx: number, value: number) => void;
-  headerActions?: ReactNode;
   sectionOffset?: number;
 }
 
 export function AhpCalculationView({
-  title,
-  subtitle,
   criteria,
   ahp,
-  editable = true,
-  showFractionLabels = false,
-  onPairChange,
-  headerActions,
-  sectionOffset = 2,
+  sectionOffset = 1,
 }: AhpCalculationViewProps) {
   return (
     <>
-      {/* Matriks Perbandingan Berpasangan */}
+      {/* 1. Matriks Perbandingan Berpasangan */}
       <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              {sectionOffset}. {title}
-            </h2>
-            <p className="text-xs text-slate-500">{subtitle}</p>
-          </div>
-          {headerActions && <div className="flex flex-wrap gap-2">{headerActions}</div>}
+        <div>
+          <h2 className="text-base font-bold text-slate-900">
+            {sectionOffset}. Matriks Perbandingan Berpasangan Kriteria
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Matriks pairwise comparison yang bersumber dari hasil agregasi
+            Geometric Mean seluruh responden beserta jumlah setiap kolom.
+          </p>
         </div>
 
         <div className="overflow-x-auto">
@@ -78,52 +64,30 @@ export function AhpCalculationView({
                         </td>
                       );
                     }
-                    if (i < j && editable && onPairChange) {
-                      const selectedVal = closestSaatyValue(val);
-                      return (
-                        <td
-                          key={colCrit.id}
-                          className="border border-slate-200 p-1.5 text-center"
-                        >
-                          <select
-                            value={selectedVal}
-                            onChange={(e) =>
-                              onPairChange(i, j, Number(e.target.value))
-                            }
-                            className="w-full rounded border border-slate-300 bg-white px-1.5 py-1 font-mono text-xs text-slate-900"
-                            title={`${rowCrit.code} dibanding ${colCrit.code}`}
-                          >
-                            {SAATY_SCALE_OPTIONS.map((opt) => (
-                              <option key={opt.label} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                      );
-                    }
                     return (
                       <td
                         key={colCrit.id}
-                        className="border border-slate-200 bg-slate-50 p-2 text-center font-mono text-slate-700"
+                        className={`border border-slate-200 p-2 text-center font-mono ${
+                          i < j
+                            ? "bg-white text-slate-800"
+                            : "bg-slate-50 text-slate-600"
+                        }`}
                         title={
                           i < j
                             ? `${rowCrit.code} vs ${colCrit.code}`
-                            : `Resiprokal otomatis (1 / ${formatDecimal(
+                            : `Resiprokal (1 / ${formatDecimal(
                                 ahp.pairwiseMatrix[j][i],
                                 4
                               )})`
                         }
                       >
-                        {showFractionLabels
-                          ? `${formatSaatyValue(val)} (${formatDecimal(val, 4)})`
-                          : formatDecimal(val, 4)}
+                        {formatDecimal(val, 4)}
                       </td>
                     );
                   })}
                 </tr>
               ))}
-              <tr className="bg-slate-100 font-semibold text-slate-800">
+              <tr className="bg-slate-100 font-semibold text-slate-900">
                 <td className="border border-slate-200 p-2">TOTAL KOLOM</td>
                 {ahp.columnSums.map((sum, j) => (
                   <td
@@ -139,15 +103,19 @@ export function AhpCalculationView({
         </div>
       </section>
 
-      {/* Normalisasi Matriks & Bobot Prioritas */}
+      {/* 2. Matriks Normalisasi & Bobot Prioritas */}
       <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
         <div>
           <h2 className="text-base font-bold text-slate-900">
-            {sectionOffset + 1}. Matriks Normalisasi &amp; Bobot Prioritas Kriteria
+            {sectionOffset + 1}. Matriks Normalisasi &amp; Bobot Prioritas
+            Kriteria
           </h2>
-          <p className="text-xs text-slate-500">
-            Setiap sel matriks perbandingan dibagi dengan jumlah kolomnya, lalu
-            dirata-ratakan per baris menjadi Bobot Prioritas.
+          <p className="text-xs text-slate-500 mt-0.5">
+            Setiap sel matriks dibagi jumlah kolomnya (
+            <code className="bg-slate-100 px-1 rounded font-mono">
+              a_ij / total kolom
+            </code>
+            ), lalu dirata-ratakan per baris menjadi Bobot Prioritas (w).
           </p>
         </div>
 
@@ -219,9 +187,7 @@ export function AhpCalculationView({
                   )}
                 </td>
                 <td className="border border-slate-200 p-2 text-center font-mono text-indigo-800 bg-indigo-50">
-                  {formatPercent(
-                    ahp.weights.reduce((acc, w) => acc + w, 0)
-                  )}
+                  {formatPercent(ahp.weights.reduce((acc, w) => acc + w, 0))}
                 </td>
               </tr>
             </tbody>
@@ -229,20 +195,20 @@ export function AhpCalculationView({
         </div>
       </section>
 
-      {/* Uji Konsistensi */}
-      <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
+      {/* 3. Uji Konsistensi AHP */}
+      <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-900">
               {sectionOffset + 2}. Uji Konsistensi Penilaian (Consistency Ratio)
             </h2>
-            <p className="text-xs text-slate-500">
-              Mengukur konsistensi perbandingan berpasangan melalui Weighted Sum
-              Vector, Consistency Vector, &lambda;maks, CI, dan CR.
+            <p className="text-xs text-slate-500 mt-0.5">
+              Perkalian matriks berpasangan dengan bobot prioritas (A &times; w),
+              Consistency Vector, &lambda;maks, CI, dan CR (&le; 0,10).
             </p>
           </div>
           <span
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold border ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold border shrink-0 self-start sm:self-center ${
               ahp.isConsistent
                 ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                 : "bg-rose-50 text-rose-800 border-rose-200"
@@ -261,54 +227,131 @@ export function AhpCalculationView({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 overflow-x-auto">
+        {/* 3a. Tabel Perkalian Matriks (A x w) -> Weighted Sum Vector */}
+        <div className="space-y-2">
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+              3a. Hitung Weighted Sum Vector (A &times; w)
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Setiap sel matriks perbandingan dikalikan bobot prioritas
+              kolomnya (a<sub>ij</sub> &times; w<sub>j</sub>), lalu dijumlahkan
+              per baris menjadi Weighted Sum.
+            </p>
+          </div>
+
+          <div className="overflow-x-auto">
             <table className="w-full text-xs border border-slate-200 border-collapse">
               <thead>
                 <tr className="bg-slate-50">
                   <th className="border border-slate-200 p-2 text-left font-semibold text-slate-700">
                     Kriteria
                   </th>
-                  <th className="border border-slate-200 p-2 text-right font-semibold text-slate-700">
-                    Weighted Sum (A·w)
-                  </th>
-                  <th className="border border-slate-200 p-2 text-right font-semibold text-slate-700">
-                    Bobot (w)
-                  </th>
-                  <th className="border border-slate-200 p-2 text-right font-semibold text-slate-700">
-                    Consistency Vector
+                  {criteria.map((c, j) => (
+                    <th
+                      key={c.id}
+                      className="border border-slate-200 p-2 text-right font-semibold text-slate-700 whitespace-nowrap"
+                    >
+                      <div>{c.code}</div>
+                      <div className="text-[10px] font-mono font-normal text-slate-500">
+                        w={formatDecimal(ahp.weights[j], 6)}
+                      </div>
+                    </th>
+                  ))}
+                  <th className="border border-slate-200 p-2 text-right font-bold text-indigo-800 bg-indigo-50 whitespace-nowrap">
+                    Weighted Sum (&Sigma;)
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {ahp.consistencyRows.map((row) => (
-                  <tr key={row.criterionId}>
-                    <td className="border border-slate-200 p-2 font-medium text-slate-800">
-                      {row.code} · {row.name}
+                {criteria.map((rowCrit, i) => (
+                  <tr key={rowCrit.id} className="hover:bg-slate-50">
+                    <td className="border border-slate-200 bg-slate-50 p-2 font-semibold text-slate-800 whitespace-nowrap">
+                      {rowCrit.code} · {rowCrit.name}
                     </td>
-                    <td className="border border-slate-200 p-2 text-right font-mono">
-                      {formatDecimal(row.weightedSum, 6)}
-                    </td>
-                    <td className="border border-slate-200 p-2 text-right font-mono">
-                      {formatDecimal(row.weight, 6)}
-                    </td>
-                    <td className="border border-slate-200 p-2 text-right font-mono font-semibold text-slate-900">
-                      {formatDecimal(row.consistencyVector, 6)}
+                    {ahp.weightedProductMatrix[i].map((val, j) => (
+                      <td
+                        key={criteria[j].id}
+                        className="border border-slate-200 p-2 text-right font-mono text-slate-700"
+                      >
+                        {formatDecimal(val, 6)}
+                      </td>
+                    ))}
+                    <td className="border border-slate-200 p-2 text-right font-mono font-bold text-indigo-700 bg-indigo-50/40">
+                      {formatDecimal(ahp.consistencyRows[i]?.weightedSum ?? 0, 6)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        </div>
+
+        {/* 3b & 3c. Consistency Vector, Lambda Max, CI, RI, CR */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7 space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+              3b. Consistency Vector &amp; &lambda;maks
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border border-slate-200 border-collapse">
+                <thead>
+                  <tr className="bg-slate-50">
+                    <th className="border border-slate-200 p-2 text-left font-semibold text-slate-700">
+                      Kriteria
+                    </th>
+                    <th className="border border-slate-200 p-2 text-right font-semibold text-slate-700">
+                      Weighted Sum
+                    </th>
+                    <th className="border border-slate-200 p-2 text-right font-semibold text-slate-700">
+                      Bobot (w)
+                    </th>
+                    <th className="border border-slate-200 p-2 text-right font-semibold text-slate-700">
+                      Consistency Vector
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ahp.consistencyRows.map((row) => (
+                    <tr key={row.criterionId}>
+                      <td className="border border-slate-200 p-2 font-medium text-slate-800 whitespace-nowrap">
+                        {row.code} · {row.name}
+                      </td>
+                      <td className="border border-slate-200 p-2 text-right font-mono">
+                        {formatDecimal(row.weightedSum, 6)}
+                      </td>
+                      <td className="border border-slate-200 p-2 text-right font-mono">
+                        {formatDecimal(row.weight, 6)}
+                      </td>
+                      <td className="border border-slate-200 p-2 text-right font-mono font-semibold text-slate-900">
+                        {formatDecimal(row.consistencyVector, 6)}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="bg-indigo-50/60 font-bold text-indigo-950">
+                    <td className="border border-slate-200 p-2" colSpan={3}>
+                      &lambda;maks (Rata-rata Consistency Vector)
+                    </td>
+                    <td className="border border-slate-200 p-2 text-right font-mono text-indigo-800">
+                      {formatDecimal(ahp.lambdaMax, 6)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
 
           <div className="lg:col-span-5 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+              3c. Consistency Ratio (CR) &amp; Kesimpulan
+            </h3>
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-slate-600">Jumlah Kriteria (n)</span>
                 <span className="font-mono font-semibold">{ahp.n}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-600">&lambda;maks (Rata-rata CV)</span>
+                <span className="text-slate-600">&lambda;maks</span>
                 <span className="font-mono font-semibold">
                   {formatDecimal(ahp.lambdaMax, 6)}
                 </span>
@@ -337,6 +380,18 @@ export function AhpCalculationView({
                   }`}
                 >
                   {formatDecimal(ahp.cr, 4)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-600">Kesimpulan</span>
+                <span
+                  className={`font-bold ${
+                    ahp.isConsistent ? "text-emerald-700" : "text-rose-700"
+                  }`}
+                >
+                  {ahp.isConsistent
+                    ? "KONSISTEN (Bobot layak dipakai)"
+                    : "TIDAK KONSISTEN (Perlu tinjau ulang)"}
                 </span>
               </div>
             </div>

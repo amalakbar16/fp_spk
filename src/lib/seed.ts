@@ -1,5 +1,5 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
-import { getInitLockState, getPool } from "./db.ts";
+import { clearSpkStateCache, getInitLockState, getPool } from "./db.ts";
 import {
   dropAllTablesForFreshMigration,
   runMigrations,
@@ -11,7 +11,28 @@ import {
 } from "./seed-data.ts";
 
 async function createTablesAndSeed(forceReset = false): Promise<void> {
-  if (forceReset) {
+  if (!forceReset) {
+    // Fast-path: 1 query via pool untuk memastikan tabel ada & sudah terisi tanpa membuka koneksi TLS tambahan.
+    try {
+      const pool = getPool();
+      const [rows] = await pool.query<RowDataPacket[]>(
+        `SELECT
+           (SELECT COUNT(*) FROM criteria) AS c_cnt,
+           (SELECT COUNT(*) FROM alternatives) AS a_cnt,
+           (SELECT COUNT(*) FROM ahp_respondents) AS r_cnt`
+      );
+      const counts = rows[0];
+      if (
+        Number(counts?.c_cnt ?? 0) > 0 &&
+        Number(counts?.a_cnt ?? 0) > 0 &&
+        Number(counts?.r_cnt ?? 0) > 0
+      ) {
+        return;
+      }
+    } catch {
+      // Tabel/database belum tersedia; lanjut ke migration & seeding penuh.
+    }
+  } else {
     await dropAllTablesForFreshMigration();
   }
 
@@ -46,7 +67,64 @@ async function createTablesAndSeed(forceReset = false): Promise<void> {
   const altCount = Number(altCountRows[0]?.cnt ?? 0);
 
   if (altCount === 0) {
-    for (const alt of SEED_ALTERNATIVES) {
+    await seedDefaultAlternatives();
+  }
+
+  const [respCountRows] = await pool.query<RowDataPacket[]>(
+    "SELECT COUNT(*) AS cnt FROM ahp_respondents"
+  );
+  const respCount = Number(respCountRows[0]?.cnt ?? 0);
+
+  if (respCount === 0) {
+    await seedDefaultAhpRespondents();
+  }
+}
+
+export async function seedDefaultAlternatives(
+  upsertAll = false
+): Promise<void> {
+  const pool = getPool();
+  for (const alt of SEED_ALTERNATIVES) {
+    if (upsertAll) {
+      await pool.query(
+        `INSERT INTO alternatives (
+          code, name, price, processor_score, ram_gb, storage_gb, battery_mah, camera_score,
+          cam_main_mp, cam_uw_mp, cam_tele_mp, cam_front_mp, cam_lens, cam_ois, cam_video
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+          name = VALUES(name),
+          price = VALUES(price),
+          processor_score = VALUES(processor_score),
+          ram_gb = VALUES(ram_gb),
+          storage_gb = VALUES(storage_gb),
+          battery_mah = VALUES(battery_mah),
+          camera_score = VALUES(camera_score),
+          cam_main_mp = VALUES(cam_main_mp),
+          cam_uw_mp = VALUES(cam_uw_mp),
+          cam_tele_mp = VALUES(cam_tele_mp),
+          cam_front_mp = VALUES(cam_front_mp),
+          cam_lens = VALUES(cam_lens),
+          cam_ois = VALUES(cam_ois),
+          cam_video = VALUES(cam_video)`,
+        [
+          alt.code,
+          alt.name,
+          alt.price,
+          alt.processorScore,
+          alt.ramGb,
+          alt.storageGb,
+          alt.batteryMah,
+          alt.cameraScore,
+          alt.camMainMp,
+          alt.camUwMp,
+          alt.camTeleMp,
+          alt.camFrontMp,
+          alt.camLens,
+          alt.camOis,
+          alt.camVideo,
+        ]
+      );
+    } else {
       await pool.query(
         `INSERT INTO alternatives (
           code, name, price, processor_score, ram_gb, storage_gb, battery_mah, camera_score,
@@ -72,14 +150,8 @@ async function createTablesAndSeed(forceReset = false): Promise<void> {
       );
     }
   }
-
-  const [respCountRows] = await pool.query<RowDataPacket[]>(
-    "SELECT COUNT(*) AS cnt FROM ahp_respondents"
-  );
-  const respCount = Number(respCountRows[0]?.cnt ?? 0);
-
-  if (respCount === 0) {
-    await seedDefaultAhpRespondents();
+  if (upsertAll) {
+    clearSpkStateCache();
   }
 }
 
@@ -142,6 +214,7 @@ export async function ensureDatabaseInitialized(): Promise<void> {
 }
 
 export async function resetAndSeedDatabase(): Promise<void> {
+  clearSpkStateCache();
   const lockState = getInitLockState();
   lockState.__spkDbReadyPromise = createTablesAndSeed(true).catch((err) => {
     lockState.__spkDbReadyPromise = undefined;

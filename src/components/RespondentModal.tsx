@@ -1,14 +1,9 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useMemo, useState } from "react";
-import {
-  buildMatrixFromUpperPairs,
-  closestSaatyValue,
-  computeAhp,
-  SAATY_SCALE_OPTIONS,
-} from "@/lib/ahp";
-import { formatDecimal, formatPercent } from "@/lib/format";
+import { closestSaatyValue, SAATY_SCALE_OPTIONS } from "@/lib/ahp";
+import { formatQuestionnaireLabel } from "@/lib/format";
 import type { AhpRespondent, Criterion } from "@/lib/types";
 
 interface RespondentModalProps {
@@ -76,12 +71,6 @@ export function RespondentModal({
     return items;
   }, [criteria]);
 
-  const livePreview = useMemo(() => {
-    if (criteria.length === 0) return null;
-    const matrix = buildMatrixFromUpperPairs(criteria, upperPairs);
-    return computeAhp(criteria, matrix);
-  }, [criteria, upperPairs]);
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     await onSave({
@@ -101,10 +90,11 @@ export function RespondentModal({
             <h3 className="text-base font-bold text-slate-900">
               {initialRespondent
                 ? `Edit Responden ${initialRespondent.code}`
-                : "Tambah Responden Kuesioner AHP"}
+                : "Tambah Responden Kuesioner"}
             </h3>
             <p className="text-xs text-slate-500">
-              Isi identitas dan 15 perbandingan berpasangan skala Saaty (1–9).
+              Isi identitas dan 15 jawaban perbandingan berpasangan skala Saaty
+              (1–9).
             </p>
           </div>
           <button
@@ -122,6 +112,7 @@ export function RespondentModal({
               {error}
             </div>
           )}
+
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -162,88 +153,62 @@ export function RespondentModal({
             </div>
           </div>
 
-          {livePreview && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-700">
-                  Pratinjau Otomatis Bobot &amp; Konsistensi Responden:
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-bold border ${
-                    livePreview.isConsistent
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                      : "bg-amber-50 text-amber-800 border-amber-200"
-                  }`}
-                >
-                  {livePreview.isConsistent ? (
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                  ) : (
-                    <AlertTriangle className="h-3.5 w-3.5" />
-                  )}
-                  <span>
-                    CR = {formatDecimal(livePreview.cr, 4)} ·{" "}
-                    {livePreview.isConsistent
-                      ? "KONSISTEN"
-                      : "TIDAK KONSISTEN"}
-                  </span>
-                </span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
-                {criteria.map((c, idx) => (
+          <div className="space-y-2">
+            <div>
+              <p className="text-xs font-bold text-slate-800">
+                15 Pasangan Perbandingan Kriteria (Pertama vs Kedua)
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Skala 2–9 berarti Kriteria Pertama lebih utama; Skala 1 sama
+                penting; Pecahan 1/2–1/9 berarti Kriteria Kedua lebih utama.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {pairItems.map((item, idx) => {
+                const selectedVal = closestSaatyValue(upperPairs[item.key] ?? 1);
+                return (
                   <div
-                    key={c.id}
-                    className="rounded border border-slate-200 bg-white px-2 py-1.5"
+                    key={item.key}
+                    className="rounded-lg border border-slate-200 p-2.5 space-y-1.5 bg-white"
                   >
-                    <p className="font-semibold text-slate-700 truncate">
-                      {c.code} · {c.name}
-                    </p>
-                    <p className="font-mono font-bold text-indigo-700">
-                      {formatPercent(livePreview.weights[idx])}
+                    <label className="block text-xs font-medium text-slate-700">
+                      {idx + 1}. Antara{" "}
+                      <span className="font-semibold text-slate-900">
+                        [{item.row.name}]
+                      </span>{" "}
+                      dan{" "}
+                      <span className="font-semibold text-slate-900">
+                        [{item.col.name}]
+                      </span>
+                      <span className="ml-1 font-mono text-[11px] text-slate-500">
+                        ({item.row.code} vs {item.col.code})
+                      </span>
+                    </label>
+                    <select
+                      value={selectedVal}
+                      onChange={(e) =>
+                        setUpperPairs((prev) => ({
+                          ...prev,
+                          [item.key]: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs font-mono text-slate-900"
+                    >
+                      {SAATY_SCALE_OPTIONS.map((opt) => (
+                        <option key={opt.label} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-slate-500">
+                      Jawaban kuesioner:{" "}
+                      <span className="font-medium text-slate-700">
+                        {formatQuestionnaireLabel(selectedVal)}
+                      </span>
                     </p>
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-slate-800">
-              15 Pasangan Perbandingan Kriteria (Pertama vs Kedua)
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              {pairItems.map((item, idx) => (
-                <div
-                  key={item.key}
-                  className="rounded-lg border border-slate-200 p-2.5 space-y-1 bg-white"
-                >
-                  <label className="block text-xs font-medium text-slate-700">
-                    {idx + 1}.{" "}
-                    <span className="font-semibold text-slate-900">
-                      {item.row.code} ({item.row.name})
-                    </span>{" "}
-                    vs{" "}
-                    <span className="font-semibold text-slate-900">
-                      {item.col.code} ({item.col.name})
-                    </span>
-                  </label>
-                  <select
-                    value={closestSaatyValue(upperPairs[item.key] ?? 1)}
-                    onChange={(e) =>
-                      setUpperPairs((prev) => ({
-                        ...prev,
-                        [item.key]: Number(e.target.value),
-                      }))
-                    }
-                    className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs font-mono text-slate-900"
-                  >
-                    {SAATY_SCALE_OPTIONS.map((opt) => (
-                      <option key={opt.label} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

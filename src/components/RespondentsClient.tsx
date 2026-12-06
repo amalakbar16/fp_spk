@@ -3,89 +3,36 @@
 import {
   ArrowRight,
   Edit3,
-  Eye,
   Plus,
   RotateCcw,
   Search,
   Trash2,
-  X,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { formatDecimal } from "@/lib/format";
-import type { AhpRespondent, AhpResult, Criterion } from "@/lib/types";
-import { AhpCalculationView } from "./AhpCalculationView";
+import { useMemo, useState } from "react";
+import { computeNextRespondentCode } from "@/lib/codes";
+import { formatQuestionnaireLabel, formatSaatyValue } from "@/lib/format";
+import type { AhpRespondent } from "@/lib/types";
 import { RespondentModal } from "./RespondentModal";
-
-interface RespondentsApiPayload {
-  criteria: Criterion[];
-  respondents: AhpRespondent[];
-  groupAhp: AhpResult;
-  nextCode: string;
-}
+import { useSpkData } from "./SpkDataProvider";
 
 export function RespondentsClient() {
-  const [data, setData] = useState<RespondentsApiPayload | null>(null);
+  const { data, loading, error: loadError, refreshSpk } = useSpkData();
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRespondent, setEditingRespondent] =
     useState<AhpRespondent | null>(null);
-  const [detailRespondent, setDetailRespondent] =
-    useState<AhpRespondent | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AhpRespondent | null>(null);
 
-  const loadRespondents = useCallback(async () => {
-    try {
-      const res = await fetch("/api/ahp/respondents", { cache: "no-store" });
-      const json = (await res.json()) as RespondentsApiPayload & {
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(json.error || "Gagal memuat data responden.");
-      }
-      setData(json);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    async function init() {
-      try {
-        const res = await fetch("/api/ahp/respondents", { cache: "no-store" });
-        const json = (await res.json()) as RespondentsApiPayload & {
-          error?: string;
-        };
-        if (!res.ok) {
-          throw new Error(json.error || "Gagal memuat data responden.");
-        }
-        if (active) {
-          setData(json);
-          setError(null);
-        }
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void init();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const nextCode = useMemo(
+    () => computeNextRespondentCode(data?.respondents ?? []),
+    [data?.respondents]
+  );
 
   const filteredRespondents = useMemo(() => {
     if (!data) return [];
@@ -99,6 +46,32 @@ export function RespondentsClient() {
     );
   }, [data, search]);
 
+  const pairColumns = useMemo(() => {
+    if (!data) return [];
+    const cols: Array<{
+      no: number;
+      key: string;
+      rowCode: string;
+      rowName: string;
+      colCode: string;
+      colName: string;
+    }> = [];
+    let no = 1;
+    for (let i = 0; i < data.criteria.length; i++) {
+      for (let j = i + 1; j < data.criteria.length; j++) {
+        cols.push({
+          no: no++,
+          key: `${data.criteria[i].code}:${data.criteria[j].code}`,
+          rowCode: data.criteria[i].code,
+          rowName: data.criteria[i].name,
+          colCode: data.criteria[j].code,
+          colName: data.criteria[j].name,
+        });
+      }
+    }
+    return cols;
+  }, [data]);
+
   async function handleSaveRespondent(payload: {
     id: number | null;
     code: string;
@@ -109,7 +82,7 @@ export function RespondentsClient() {
     try {
       setSaving(true);
       setModalError(null);
-      setError(null);
+      setActionError(null);
 
       const url = payload.id
         ? `/api/ahp/respondents/${payload.id}`
@@ -137,7 +110,7 @@ export function RespondentsClient() {
           ? `Data responden ${savedCode} (${payload.name}) berhasil diperbarui.`
           : `Responden baru ${savedCode} (${payload.name}) berhasil ditambahkan.`
       );
-      await loadRespondents();
+      await refreshSpk({ silent: true });
     } catch (err) {
       setModalError(
         err instanceof Error ? err.message : "Gagal menyimpan responden."
@@ -151,7 +124,7 @@ export function RespondentsClient() {
     if (!deleteTarget) return;
     try {
       setSaving(true);
-      setError(null);
+      setActionError(null);
       const res = await fetch(`/api/ahp/respondents/${deleteTarget.id}`, {
         method: "DELETE",
       });
@@ -162,9 +135,11 @@ export function RespondentsClient() {
       const deletedName = deleteTarget.name;
       setDeleteTarget(null);
       setNotice(`Responden ${deletedCode} (${deletedName}) berhasil dihapus.`);
-      await loadRespondents();
+      await refreshSpk({ silent: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menghapus responden.");
+      setActionError(
+        err instanceof Error ? err.message : "Gagal menghapus responden."
+      );
       setDeleteTarget(null);
     } finally {
       setSaving(false);
@@ -174,7 +149,7 @@ export function RespondentsClient() {
   async function handleResetRespondents() {
     try {
       setSaving(true);
-      setError(null);
+      setActionError(null);
       const res = await fetch("/api/ahp/respondents", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -183,9 +158,11 @@ export function RespondentsClient() {
       const json = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(json.error || "Gagal mereset responden.");
       setNotice("Daftar responden dikembalikan ke 10 responden awal Excel.");
-      await loadRespondents();
+      await refreshSpk({ silent: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal mereset responden.");
+      setActionError(
+        err instanceof Error ? err.message : "Gagal mereset responden."
+      );
     } finally {
       setSaving(false);
     }
@@ -203,12 +180,13 @@ export function RespondentsClient() {
   if (!data) {
     return (
       <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
-        {error || "Gagal memuat data responden."}
+        {actionError || loadError || "Gagal memuat data responden."}
       </div>
     );
   }
 
-  const { criteria, respondents, groupAhp, nextCode } = data;
+  const error = actionError || loadError;
+  const { criteria, respondents } = data;
 
   return (
     <div className="space-y-6">
@@ -216,12 +194,15 @@ export function RespondentsClient() {
       <section className="rounded-xl bg-white border border-slate-200 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900">
-            Data Responden Kuesioner AHP
+            Data Responden Kuesioner
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Kelola responden dan 15 pasangan perbandingan skala Saaty (1–9).
-            Setiap perubahan otomatis memperbarui perhitungan{" "}
-            <strong>Geometric Mean &amp; AHP</strong>.
+            Tahap 1 — Pengumpulan jawaban kuesioner dari{" "}
+            <strong>{respondents.length} responden</strong> untuk{" "}
+            <strong>{pairColumns.length} pasangan perbandingan kriteria</strong>
+            . Perubahan data otomatis memperbarui{" "}
+            <strong>Geometric Mean</strong>, <strong>Perhitungan AHP</strong>,
+            dan <strong>SAW</strong>.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0 self-start md:self-center">
@@ -238,7 +219,7 @@ export function RespondentsClient() {
             type="button"
             onClick={() => {
               setModalError(null);
-              setError(null);
+              setActionError(null);
               setEditingRespondent(null);
               setModalOpen(true);
             }}
@@ -269,15 +250,8 @@ export function RespondentsClient() {
             <span className="font-semibold text-slate-800">
               {filteredRespondents.length} dari {respondents.length} responden
             </span>
-            <span
-              className={`rounded-md border px-2 py-0.5 text-xs font-semibold font-mono ${
-                groupAhp.isConsistent
-                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                  : "bg-amber-50 text-amber-800 border-amber-200"
-              }`}
-            >
-              GeoMean CR = {formatDecimal(groupAhp.cr, 4)} ·{" "}
-              {groupAhp.isConsistent ? "KONSISTEN" : "TIDAK KONSISTEN"}
+            <span className="text-xs text-slate-500">
+              · {pairColumns.length} pasangan perbandingan
             </span>
           </div>
           <div className="relative w-full sm:w-80">
@@ -296,26 +270,29 @@ export function RespondentsClient() {
           <table className="w-full text-xs border border-slate-200 border-collapse">
             <thead>
               <tr className="bg-slate-50 text-slate-700 font-semibold">
-                <th className="border border-slate-200 p-2.5 text-left">
+                <th className="border border-slate-200 p-2.5 text-left whitespace-nowrap">
                   Kode
                 </th>
-                <th className="border border-slate-200 p-2.5 text-left">
+                <th className="border border-slate-200 p-2.5 text-left whitespace-nowrap">
                   Nama &amp; Peran
                 </th>
                 <th className="border border-slate-200 p-2.5 text-left whitespace-nowrap">
                   Waktu Pengisian
                 </th>
-                {criteria.map((c) => (
+                {pairColumns.map((pair) => (
                   <th
-                    key={c.id}
-                    className="border border-slate-200 p-2.5 text-right whitespace-nowrap"
+                    key={pair.key}
+                    className="border border-slate-200 p-2.5 text-left whitespace-nowrap min-w-[168px]"
+                    title={`${pair.no}. Antara [${pair.rowName}] dan [${pair.colName}], mana yang lebih utama?`}
                   >
-                    {c.code} · {c.name}
+                    <div className="font-mono text-[11px] text-indigo-700">
+                      {pair.no}. {pair.rowCode} vs {pair.colCode}
+                    </div>
+                    <div className="text-[11px] font-medium text-slate-600">
+                      {pair.rowName} vs {pair.colName}
+                    </div>
                   </th>
                 ))}
-                <th className="border border-slate-200 p-2.5 text-center whitespace-nowrap">
-                  CR Individu
-                </th>
                 <th className="border border-slate-200 p-2.5 text-right whitespace-nowrap">
                   Aksi
                 </th>
@@ -324,52 +301,49 @@ export function RespondentsClient() {
             <tbody>
               {filteredRespondents.map((resp) => (
                 <tr key={resp.id} className="hover:bg-slate-50">
-                  <td className="border border-slate-200 p-2.5 font-mono font-semibold text-slate-800">
+                  <td className="border border-slate-200 p-2.5 font-mono font-semibold text-slate-800 whitespace-nowrap">
                     {resp.code}
                   </td>
-                  <td className="border border-slate-200 p-2.5">
+                  <td className="border border-slate-200 p-2.5 whitespace-nowrap">
                     <p className="font-semibold text-slate-900">{resp.name}</p>
                     <p className="text-[11px] text-slate-500">{resp.role}</p>
                   </td>
                   <td className="border border-slate-200 p-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                     {resp.submittedAt}
                   </td>
-                  {resp.ahp.weights.map((w, j) => (
-                    <td
-                      key={criteria[j].id}
-                      className="border border-slate-200 p-2.5 text-right font-mono text-slate-700"
-                    >
-                      {formatDecimal(w, 4)}
-                    </td>
-                  ))}
-                  <td className="border border-slate-200 p-2.5 text-center whitespace-nowrap">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold border font-mono ${
-                        resp.ahp.isConsistent
-                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                          : "bg-amber-50 text-amber-800 border-amber-200"
-                      }`}
-                    >
-                      {formatDecimal(resp.ahp.cr, 4)} ·{" "}
-                      {resp.ahp.isConsistent ? "KONSISTEN" : "TIDAK KONSISTEN"}
-                    </span>
-                  </td>
+                  {pairColumns.map((pair) => {
+                    const val = resp.upperPairs[pair.key] ?? 1;
+                    const isFirst = val > 1 + 1e-4;
+                    const isSecond = val < 1 - 1e-4;
+                    return (
+                      <td
+                        key={pair.key}
+                        className="border border-slate-200 p-2.5 whitespace-nowrap align-top"
+                      >
+                        <div
+                          className={`font-medium ${
+                            isFirst
+                              ? "text-indigo-800"
+                              : isSecond
+                              ? "text-amber-800"
+                              : "text-slate-600"
+                          }`}
+                        >
+                          {formatQuestionnaireLabel(val)}
+                        </div>
+                        <div className="font-mono text-[11px] text-slate-500 mt-0.5">
+                          Saaty: {formatSaatyValue(val)}
+                        </div>
+                      </td>
+                    );
+                  })}
                   <td className="border border-slate-200 p-2.5 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setDetailRespondent(resp)}
-                        className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
-                        title="Lihat matriks AHP responden ini"
-                      >
-                        <Eye className="h-3 w-3" />
-                        <span>Detail</span>
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => {
                           setModalError(null);
-                          setError(null);
+                          setActionError(null);
                           setEditingRespondent(resp);
                           setModalOpen(true);
                         }}
@@ -399,87 +373,31 @@ export function RespondentsClient() {
               {filteredRespondents.length === 0 && (
                 <tr>
                   <td
-                    colSpan={criteria.length + 5}
+                    colSpan={pairColumns.length + 4}
                     className="border border-slate-200 py-8 text-center text-sm text-slate-500"
                   >
                     Tidak ada responden yang cocok dengan pencarian.
                   </td>
                 </tr>
               )}
-              <tr className="bg-indigo-50 font-bold text-indigo-950">
-                <td className="border border-slate-200 p-2.5 font-mono">GEO</td>
-                <td className="border border-slate-200 p-2.5" colSpan={2}>
-                  Hasil Geometric Mean AHP (n = {respondents.length})
-                </td>
-                {groupAhp.weights.map((w, j) => (
-                  <td
-                    key={criteria[j].id}
-                    className="border border-slate-200 p-2.5 text-right font-mono text-indigo-800"
-                  >
-                    {formatDecimal(w, 4)}
-                  </td>
-                ))}
-                <td className="border border-slate-200 p-2.5 text-center whitespace-nowrap">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold border font-mono ${
-                      groupAhp.isConsistent
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                        : "bg-amber-50 text-amber-800 border-amber-200"
-                    }`}
-                  >
-                    {formatDecimal(groupAhp.cr, 4)} ·{" "}
-                    {groupAhp.isConsistent ? "KONSISTEN" : "TIDAK KONSISTEN"}
-                  </span>
-                </td>
-                <td className="border border-slate-200 p-2.5 text-right whitespace-nowrap">
-                  <Link
-                    href="/ahp"
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline"
-                  >
-                    <span>Tahapan AHP</span>
-                    <ArrowRight className="h-3 w-3" />
-                  </Link>
-                </td>
-              </tr>
             </tbody>
           </table>
         </div>
-      </section>
 
-      {/* Modal Detail Matriks Responden */}
-      {detailRespondent && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
-          <div className="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-xl bg-slate-50 border border-slate-200 p-5 shadow-xl space-y-4">
-            <div className="flex items-center justify-between bg-white rounded-xl border border-slate-200 p-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Detail Kuesioner &amp; Matriks AHP — {detailRespondent.code} (
-                  {detailRespondent.name})
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {detailRespondent.role} · {detailRespondent.submittedAt}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetailRespondent(null)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <AhpCalculationView
-              title={`Matriks Perbandingan Individu (${detailRespondent.code})`}
-              subtitle="Perbandingan berpasangan skala Saaty responden sebelum digabungkan dengan Geometric Mean."
-              criteria={criteria}
-              ahp={detailRespondent.ahp}
-              editable={false}
-              showFractionLabels={true}
-              sectionOffset={1}
-            />
-          </div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600">
+          <span>
+            Seluruh jawaban kuesioner di atas dikonversi ke skala Saaty dan
+            diagregasikan pada tahap berikutnya.
+          </span>
+          <Link
+            href="/geometric-mean"
+            className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-700 shrink-0"
+          >
+            <span>Lanjut ke Geometric Mean</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
-      )}
+      </section>
 
       {/* Modal Tambah / Edit Responden */}
       {modalOpen && (

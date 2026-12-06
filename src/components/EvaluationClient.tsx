@@ -1,62 +1,49 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Minus, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Minus, RotateCcw } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
 import {
   formatCriterionRawValue,
   formatDecimal,
   formatPercent,
 } from "@/lib/format";
 import { computeSensitivity } from "@/lib/sensitivity";
-import type { SpkPayload } from "@/lib/types";
+import { useSpkData } from "./SpkDataProvider";
 
 export function EvaluationClient() {
-  const [data, setData] = useState<SpkPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data, loading, error } = useSpkData();
+  const [override, setOverride] = useState<{
+    code: string;
+    weight: number;
+  } | null>(null);
 
-  const [targetCode, setTargetCode] = useState<string>("C2");
-  const [sliderWeight, setSliderWeight] = useState<number>(0.2698);
-
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      try {
-        setLoading(true);
-        const res = await fetch("/api/spk", { cache: "no-store" });
-        const json = (await res.json()) as SpkPayload & { error?: string };
-        if (!res.ok) throw new Error(json.error || "Gagal memuat data evaluasi.");
-        if (active) {
-          setData(json);
-          const weights = json.ahp.weights;
-          let maxIdx = 0;
-          weights.forEach((w, idx) => {
-            if (w > (weights[maxIdx] ?? 0)) maxIdx = idx;
-          });
-          setTargetCode(json.criteria[maxIdx]?.code ?? "C1");
-          setSliderWeight(Number((weights[maxIdx] ?? 0).toFixed(4)));
-          setError(null);
-        }
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
+  const defaultSelection = useMemo(() => {
+    if (!data || data.criteria.length === 0) {
+      return { code: "C2", weight: 0.2698 };
     }
-    void load();
-    return () => {
-      active = false;
+    const weights = data.ahp.weights;
+    let maxIdx = 0;
+    weights.forEach((w, idx) => {
+      if (w > (weights[maxIdx] ?? 0)) maxIdx = idx;
+    });
+    return {
+      code: data.criteria[maxIdx]?.code ?? "C1",
+      weight: Number((weights[maxIdx] ?? 0).toFixed(4)),
     };
-  }, []);
+  }, [data]);
+
+  const targetCode = override?.code ?? defaultSelection.code;
+  const sliderWeight = override?.weight ?? defaultSelection.weight;
 
   function handleSelectCriterion(code: string) {
     if (!data) return;
-    setTargetCode(code);
     const idx = data.criteria.findIndex((c) => c.code === code);
     if (idx >= 0) {
-      setSliderWeight(Number(data.ahp.weights[idx].toFixed(4)));
+      setOverride({
+        code,
+        weight: Number(data.ahp.weights[idx].toFixed(4)),
+      });
     }
   }
 
@@ -64,7 +51,10 @@ export function EvaluationClient() {
     if (!data) return;
     const idx = data.criteria.findIndex((c) => c.code === targetCode);
     if (idx >= 0) {
-      setSliderWeight(Number(data.ahp.weights[idx].toFixed(4)));
+      setOverride({
+        code: targetCode,
+        weight: Number(data.ahp.weights[idx].toFixed(4)),
+      });
     }
   }
 
@@ -122,24 +112,61 @@ export function EvaluationClient() {
     );
   }
 
-  if (!data || data.saw.rankings.length === 0) return null;
+  if (!data) return null;
 
   const { criteria, ahp, saw, respondents } = data;
+  if (saw.rankings.length === 0) {
+    return (
+      <div className="space-y-6">
+        <section className="rounded-xl bg-white border border-slate-200 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">
+              Evaluasi Keputusan &amp; Analisis Sensitivitas
+            </h1>
+            <p className="text-sm text-slate-600 mt-1">
+              Tambahkan data alternatif smartphone terlebih dahulu untuk
+              menampilkan evaluasi peringkat dan simulasi analisis sensitivitas.
+            </p>
+          </div>
+          <Link
+            href="/alternatif"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700 shrink-0 self-start md:self-center"
+          >
+            <span>Kelola Data Alternatif</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </section>
+      </div>
+    );
+  }
+
   const topRow = saw.rankings[0];
   const bottomRow = saw.rankings[saw.rankings.length - 1];
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <section className="rounded-xl bg-white border border-slate-200 p-6 shadow-xs">
-        <h1 className="text-xl font-bold text-slate-900">
-          Evaluasi Keputusan &amp; Analisis Sensitivitas
-        </h1>
-        <p className="text-sm text-slate-600 mt-1">
-          Perbandingan peringkat tertinggi vs terendah, kontribusi bobot, dan
-          simulasi sensitivitas (total bobot tetap = 1) menggunakan bobot{" "}
-          <strong>AHP Geometric Mean ({respondents.length} responden)</strong>.
-        </p>
+      <section className="rounded-xl bg-white border border-slate-200 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">
+            Evaluasi Keputusan &amp; Analisis Sensitivitas
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Perbandingan peringkat tertinggi vs terendah, kontribusi bobot, dan
+            simulasi sensitivitas (total bobot tetap = 1) berdasarkan bobot{" "}
+            <strong>
+              Perhitungan AHP (Geometric Mean {respondents.length} responden)
+            </strong>
+            .
+          </p>
+        </div>
+        <Link
+          href="/saw"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 shrink-0 self-start md:self-center"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Perhitungan SAW</span>
+        </Link>
       </section>
 
       {/* 1. Analisis Peringkat Tertinggi vs Terendah */}
@@ -362,7 +389,12 @@ export function EvaluationClient() {
                 max={0.9}
                 step={0.01}
                 value={sliderWeight}
-                onChange={(e) => setSliderWeight(Number(e.target.value))}
+                onChange={(e) =>
+                  setOverride({
+                    code: targetCode,
+                    weight: Number(e.target.value),
+                  })
+                }
                 className="w-full accent-indigo-600"
               />
               <div className="flex justify-between text-[11px] text-slate-500">
@@ -527,8 +559,11 @@ export function EvaluationClient() {
           4. Evaluasi Kesesuaian Keputusan dengan Studi Kasus Mahasiswa
         </h2>
         <p className="text-sm text-slate-700 leading-relaxed">
-          Berdasarkan bobot hasil <strong>AHP Geometric Mean</strong> (CR ={" "}
-          {formatDecimal(ahp.cr, 4)},{" "}
+          Berdasarkan bobot hasil{" "}
+          <strong>
+            Perhitungan AHP (Geometric Mean {respondents.length} responden)
+          </strong>{" "}
+          (CR = {formatDecimal(ahp.cr, 4)},{" "}
           {ahp.isConsistent ? "KONSISTEN" : "TIDAK KONSISTEN"}) dengan prioritas
           utama pada{" "}
           <strong>

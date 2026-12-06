@@ -1,45 +1,22 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Trophy } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Trophy,
+} from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import {
   formatCriterionRawValue,
   formatDecimal,
   formatRupiah,
 } from "@/lib/format";
-import type { SpkPayload } from "@/lib/types";
+import { useSpkData } from "./SpkDataProvider";
 
 export function SawClient() {
-  const [data, setData] = useState<SpkPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      try {
-        setLoading(true);
-        const res = await fetch("/api/spk", { cache: "no-store" });
-        const json = (await res.json()) as SpkPayload & { error?: string };
-        if (!res.ok) throw new Error(json.error || "Gagal memuat perhitungan SAW.");
-        if (active) {
-          setData(json);
-          setError(null);
-        }
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { data, loading, error } = useSpkData();
 
   if (loading && !data) {
     return (
@@ -67,47 +44,95 @@ export function SawClient() {
     <div className="space-y-6">
       {/* Header */}
       <section className="rounded-xl bg-white border border-slate-200 p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl font-bold text-slate-900">
               Perhitungan &amp; Pemeringkatan SAW
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              Tahapan normalisasi, perkalian bobot hasil{" "}
-              <strong>AHP Geometric Mean ({respondents.length} responden)</strong>
+              Tahap 4 — Matriks keputusan, normalisasi, perkalian bobot hasil{" "}
+              <strong>
+                Perhitungan AHP (Geometric Mean {respondents.length} responden)
+              </strong>
               , dan pemeringkatan akhir smartphone.
             </p>
           </div>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold border shrink-0 self-start sm:self-center ${
-              ahp.isConsistent
-                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                : "bg-amber-50 text-amber-800 border-amber-200"
-            }`}
-          >
-            {ahp.isConsistent ? (
-              <CheckCircle2 className="h-4 w-4" />
-            ) : (
-              <AlertTriangle className="h-4 w-4" />
-            )}
-            <span className="font-mono">
-              GeoMean AHP · CR = {formatDecimal(ahp.cr, 4)} (
-              {ahp.isConsistent ? "KONSISTEN" : "TIDAK KONSISTEN"})
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border ${
+                ahp.isConsistent
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  : "bg-amber-50 text-amber-800 border-amber-200"
+              }`}
+            >
+              {ahp.isConsistent ? (
+                <CheckCircle2 className="h-4 w-4" />
+              ) : (
+                <AlertTriangle className="h-4 w-4" />
+              )}
+              <span className="font-mono">
+                AHP · CR = {formatDecimal(ahp.cr, 4)} (
+                {ahp.isConsistent ? "KONSISTEN" : "TIDAK KONSISTEN"})
+              </span>
             </span>
-          </span>
+            <Link
+              href="/ahp"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Perhitungan AHP</span>
+            </Link>
+            <Link
+              href="/evaluasi"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              <span>Evaluasi &amp; Sensitivitas</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
       </section>
 
       {/* Tahap 1: Matriks Keputusan (X) */}
-      <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-3">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">
-            Tahap 1 — Matriks Keputusan (X)
-          </h2>
-          <p className="text-xs text-slate-500">
-            Bobot prioritas AHP beserta nilai asli setiap alternatif pada
-            masing-masing kriteria dan nilai Minimum (Cost) / Maksimum (Benefit).
+      {alternatives.length === 0 ? (
+        <section className="rounded-xl bg-white border border-slate-200 p-8 text-center shadow-xs space-y-3">
+          <p className="text-base font-bold text-slate-900">
+            Belum Ada Data Alternatif Smartphone
           </p>
+          <p className="text-sm text-slate-600 max-w-md mx-auto">
+            Tambahkan minimal satu alternatif smartphone terlebih dahulu agar
+            tahapan normalisasi dan pemeringkatan SAW dapat dihitung.
+          </p>
+          <div>
+            <Link
+              href="/alternatif"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              <span>Kelola Data Alternatif</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <>
+      <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Tahap 1 — Matriks Keputusan (X)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Bobot prioritas AHP beserta nilai asli setiap alternatif pada
+              masing-masing kriteria dan nilai Minimum (Cost) / Maksimum
+              (Benefit).
+            </p>
+          </div>
+          <Link
+            href="/alternatif"
+            className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 shrink-0"
+          >
+            Kelola Data Alternatif &rarr;
+          </Link>
         </div>
 
         <div className="overflow-x-auto">
@@ -423,6 +448,8 @@ export function SawClient() {
           </table>
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

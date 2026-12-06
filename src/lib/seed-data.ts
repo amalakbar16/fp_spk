@@ -18,13 +18,13 @@ export interface SeedAlternative {
   storageGb: number;
   batteryMah: number;
   cameraScore: number;
-  camMainMp: number;
-  camUwMp: number;
-  camTeleMp: number;
-  camFrontMp: number;
-  camLens: string;
-  camOis: string;
-  camVideo: string;
+  camMainMp: number | null;
+  camUwMp: number | null;
+  camTeleMp: number | null;
+  camFrontMp: number | null;
+  camLens: string | null;
+  camOis: string | null;
+  camVideo: string | null;
 }
 
 export const SEED_CRITERIA: SeedCriterion[] = [
@@ -84,7 +84,9 @@ export const SEED_CRITERIA: SeedCriterion[] = [
   },
 ];
 
-type RawAltSeed = Omit<SeedAlternative, "cameraScore">;
+type RawAltSeed = Omit<SeedAlternative, "cameraScore"> & {
+  manualCameraScore?: number;
+};
 
 const RAW_ALTERNATIVES: RawAltSeed[] = [
   {
@@ -407,20 +409,192 @@ const RAW_ALTERNATIVES: RawAltSeed[] = [
     camOis: "Utama",
     camVideo: "1080p 30 fps",
   },
+  {
+    code: "A21",
+    name: "Samsung A36 5G",
+    price: 5699000,
+    processorScore: 844,
+    ramGb: 8,
+    storageGb: 256,
+    batteryMah: 5000,
+    camMainMp: 50,
+    camUwMp: 8,
+    camTeleMp: 0,
+    camFrontMp: 12,
+    camLens: "Utama+UW",
+    camOis: "Utama",
+    camVideo: "4K 30 fps",
+  },
+  {
+    code: "A22",
+    name: "Poco F7",
+    price: 5999000,
+    processorScore: 2302,
+    ramGb: 12,
+    storageGb: 256,
+    batteryMah: 6500,
+    camMainMp: 50,
+    camUwMp: 8,
+    camTeleMp: 0,
+    camFrontMp: 20,
+    camLens: "Utama+UW",
+    camOis: "Utama",
+    camVideo: "4K 60 fps",
+  },
+  {
+    code: "A23",
+    name: "Vivo V50",
+    price: 6499000,
+    processorScore: 833,
+    ramGb: 8,
+    storageGb: 256,
+    batteryMah: 6000,
+    camMainMp: 50,
+    camUwMp: 50,
+    camTeleMp: 0,
+    camFrontMp: 50,
+    camLens: "Utama+UW",
+    camOis: "Utama",
+    camVideo: "4K 30 fps",
+  },
+  {
+    code: "A24",
+    name: "iQOO Neo 10",
+    price: 6699000,
+    processorScore: 2301,
+    ramGb: 8,
+    storageGb: 256,
+    batteryMah: 7000,
+    camMainMp: 50,
+    camUwMp: 8,
+    camTeleMp: 0,
+    camFrontMp: 32,
+    camLens: "Utama+UW",
+    camOis: "Utama",
+    camVideo: "4K 60 fps",
+  },
+  {
+    code: "A25",
+    name: "Samsung A56 5G",
+    price: 5999000,
+    processorScore: 1251,
+    ramGb: 8,
+    storageGb: 256,
+    batteryMah: 5000,
+    camMainMp: 50,
+    camUwMp: 12,
+    camTeleMp: 0,
+    camFrontMp: 12,
+    camLens: "Utama+UW",
+    camOis: "Utama",
+    camVideo: "4K 30 fps",
+  },
+  {
+    code: "A26",
+    name: "Realme GT 7T 5G",
+    price: 6699000,
+    processorScore: 1934,
+    ramGb: 12,
+    storageGb: 256,
+    batteryMah: 7000,
+    camMainMp: 50,
+    camUwMp: 8,
+    camTeleMp: 0,
+    camFrontMp: 32,
+    camLens: "Utama+UW",
+    camOis: "Utama",
+    camVideo: "4K 30 fps",
+  },
+  {
+    code: "A27",
+    name: "Vivo V60 Lite 5G",
+    price: 6499000,
+    processorScore: 816,
+    ramGb: 8,
+    storageGb: 256,
+    batteryMah: 6500,
+    camMainMp: 50,
+    camUwMp: 8,
+    camTeleMp: 0,
+    camFrontMp: 32,
+    camLens: "Utama+UW",
+    camOis: "Utama",
+    camVideo: "4K 30 fps",
+  },
+  {
+    code: "A28",
+    name: "TECNO POVA 8 PRO 5G",
+    price: 6439000,
+    processorScore: 0,
+    ramGb: 0,
+    storageGb: 0,
+    batteryMah: 0,
+    manualCameraScore: 20,
+    camMainMp: null,
+    camUwMp: null,
+    camTeleMp: null,
+    camFrontMp: null,
+    camLens: null,
+    camOis: null,
+    camVideo: null,
+  },
+  {
+    code: "A29",
+    name: "OPPO Reno 14F 5G",
+    price: 5299000,
+    processorScore: 0,
+    ramGb: 0,
+    storageGb: 0,
+    batteryMah: 0,
+    manualCameraScore: 20,
+    camMainMp: null,
+    camUwMp: null,
+    camTeleMp: null,
+    camFrontMp: null,
+    camLens: null,
+    camOis: null,
+    camVideo: null,
+  },
+  {
+    code: "A30",
+    name: "IQOO Z10R",
+    price: 5099000,
+    processorScore: 0,
+    ramGb: 8,
+    storageGb: 128,
+    batteryMah: 4500,
+    manualCameraScore: 20,
+    camMainMp: null,
+    camUwMp: null,
+    camTeleMp: null,
+    camFrontMp: null,
+    camLens: null,
+    camOis: null,
+    camVideo: null,
+  },
 ];
 
 export const SEED_ALTERNATIVES: SeedAlternative[] = RAW_ALTERNATIVES.map(
-  (item) => ({
+  ({ manualCameraScore, ...item }) => ({
     ...item,
-    cameraScore: calculateCameraScore({
-      camMainMp: item.camMainMp,
-      camUwMp: item.camUwMp,
-      camTeleMp: item.camTeleMp,
-      camFrontMp: item.camFrontMp,
-      camLens: item.camLens,
-      camOis: item.camOis,
-      camVideo: item.camVideo,
-    }).totalScore,
+    cameraScore:
+      item.camMainMp !== null &&
+      item.camUwMp !== null &&
+      item.camTeleMp !== null &&
+      item.camFrontMp !== null &&
+      item.camLens !== null &&
+      item.camOis !== null &&
+      item.camVideo !== null
+        ? calculateCameraScore({
+            camMainMp: item.camMainMp,
+            camUwMp: item.camUwMp,
+            camTeleMp: item.camTeleMp,
+            camFrontMp: item.camFrontMp,
+            camLens: item.camLens,
+            camOis: item.camOis,
+            camVideo: item.camVideo,
+          }).totalScore
+        : (manualCameraScore ?? 20),
   })
 );
 
@@ -434,7 +608,7 @@ export interface SeedAhpRespondent {
 }
 
 /**
- * Data 10 responden hasil kuesioner AHP sesuai sheet RESPONDEN pada Excel SPK - Kelompok 12 (3).xlsx.
+ * Data 10 responden hasil kuesioner AHP sesuai sheet RESPONDEN pada Excel SPK - Kelompok 12 (4).xlsx.
  */
 export const SEED_AHP_RESPONDENTS: SeedAhpRespondent[] = [
   {

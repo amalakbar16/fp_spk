@@ -7,6 +7,7 @@ import {
   computeGroupGeometricAhp,
 } from "../src/lib/ahp.ts";
 import { calculateCameraScore } from "../src/lib/camera-score.ts";
+import { formatQuestionnaireLabel } from "../src/lib/format.ts";
 import { computeSaw } from "../src/lib/saw.ts";
 import {
   SEED_AHP_RESPONDENTS,
@@ -71,19 +72,42 @@ test("Skor Kamera otomatis persis sama dengan rumus Excel Kelompok 12", () => {
     A18: 66.33333333,
     A19: 30,
     A20: 55,
+    A21: 63.66666667,
+    A22: 75,
+    A23: 69,
+    A24: 75,
+    A25: 63.66666667,
+    A26: 65,
+    A27: 65,
+    A28: 20,
+    A29: 20,
+    A30: 20,
   };
 
+  assert.equal(SEED_ALTERNATIVES.length, 30);
   for (const alt of SEED_ALTERNATIVES) {
-    const score = calculateCameraScore({
-      camMainMp: alt.camMainMp,
-      camUwMp: alt.camUwMp,
-      camTeleMp: alt.camTeleMp,
-      camFrontMp: alt.camFrontMp,
-      camLens: alt.camLens,
-      camOis: alt.camOis,
-      camVideo: alt.camVideo,
-    }).totalScore;
-    assertClose(score, expectedCameraScores[alt.code], 1e-6);
+    if (
+      alt.camMainMp !== null &&
+      alt.camUwMp !== null &&
+      alt.camTeleMp !== null &&
+      alt.camFrontMp !== null &&
+      alt.camLens !== null &&
+      alt.camOis !== null &&
+      alt.camVideo !== null
+    ) {
+      const score = calculateCameraScore({
+        camMainMp: alt.camMainMp,
+        camUwMp: alt.camUwMp,
+        camTeleMp: alt.camTeleMp,
+        camFrontMp: alt.camFrontMp,
+        camLens: alt.camLens,
+        camOis: alt.camOis,
+        camVideo: alt.camVideo,
+      }).totalScore;
+      assertClose(score, expectedCameraScores[alt.code], 1e-6);
+    } else {
+      assertClose(alt.cameraScore, expectedCameraScores[alt.code], 1e-6);
+    }
   }
 });
 
@@ -162,6 +186,47 @@ test("Perhitungan AHP dari matriks Geometric Mean menghasilkan bobot, lambda_max
   assert.equal(ahp.ri, 1.24);
   assertClose(ahp.cr, 0.05514572429, 1e-7);
   assert.equal(ahp.isConsistent, true);
+
+  const expectedWeightedProductMatrix = [
+    [0.2056070062, 0.308766889, 0.239236267, 0.2426951788, 0.1296051666, 0.1715528187],
+    [0.1796434294, 0.2697765209, 0.3839620684, 0.4540221902, 0.2729283987, 0.192953366],
+    [0.1369134866, 0.1119312013, 0.1593071755, 0.1400053207, 0.3234591511, 0.1576159557],
+    [0.1516407697, 0.1063570517, 0.203671385, 0.1789943075, 0.3262254201, 0.1881645959],
+    [0.1127956645, 0.07028007801, 0.03501811042, 0.03901200156, 0.07110118066, 0.1049562971],
+    [0.1380843903, 0.1610854541, 0.1164500538, 0.109598811, 0.07804998925, 0.1152138092],
+  ];
+  const expectedWeightedSums = [
+    1.297463326,
+    1.753285974,
+    1.029232291,
+    1.15505353,
+    0.4331633323,
+    0.7184825077,
+  ];
+  const expectedConsistencyVectors = [
+    6.310404252,
+    6.499031004,
+    6.46067754,
+    6.453018232,
+    6.092210119,
+    6.236079797,
+  ];
+
+  for (let i = 0; i < ahp.n; i++) {
+    for (let j = 0; j < ahp.n; j++) {
+      assertClose(
+        ahp.weightedProductMatrix[i][j],
+        expectedWeightedProductMatrix[i][j],
+        1e-7
+      );
+    }
+    assertClose(ahp.consistencyRows[i].weightedSum, expectedWeightedSums[i], 1e-7);
+    assertClose(
+      ahp.consistencyRows[i].consistencyVector,
+      expectedConsistencyVectors[i],
+      1e-7
+    );
+  }
 });
 
 test("Perhitungan SAW dengan bobot Geometric Mean AHP menghasilkan Vi dan ranking persis Excel", () => {
@@ -170,37 +235,94 @@ test("Perhitungan SAW dengan bobot Geometric Mean AHP menghasilkan Vi dan rankin
   const saw = computeSaw(criteria, alternatives, ahp.weights);
 
   const expectedSawVi: Record<string, number> = {
-    A1: 0.7087799498,
-    A2: 0.7049296619,
-    A3: 0.7425090327,
-    A4: 0.5678819495,
-    A5: 0.6984680328,
-    A6: 0.6834279001,
-    A7: 0.6779415283,
-    A8: 0.8473864251,
-    A9: 0.7003029722,
-    A10: 0.7475748421,
-    A11: 0.894225442,
-    A12: 0.7085893449,
-    A13: 0.6594084737,
-    A14: 0.7348244112,
-    A15: 0.5501145457,
-    A16: 0.7061227097,
-    A17: 0.6792348202,
-    A18: 0.6692177756,
-    A19: 0.5067066539,
-    A20: 0.6556959451,
+    A1: 0.703873537123778,
+    A2: 0.6991484624545885,
+    A3: 0.7349565259322468,
+    A4: 0.5644751712847952,
+    A5: 0.6933062476350068,
+    A6: 0.6797440155570336,
+    A7: 0.6742576436923837,
+    A8: 0.8357805586079269,
+    A9: 0.6954997952146853,
+    A10: 0.7421957185667603,
+    A11: 0.8822718342325562,
+    A12: 0.7030254838249198,
+    A13: 0.6560886308445188,
+    A14: 0.7296463256651963,
+    A15: 0.5472891474716138,
+    A16: 0.7006457839469806,
+    A17: 0.6746163808549361,
+    A18: 0.6650883474925942,
+    A19: 0.5029630012334144,
+    A20: 0.6520120605056394,
+    A21: 0.6873372709734008,
+    A22: 0.928496703443876,
+    A23: 0.678272779332061,
+    A24: 0.8609289955866601,
+    A25: 0.726015377092144,
+    A26: 0.8573059081627066,
+    A27: 0.6743491985354815,
+    A28: 0.1870574881671568,
+    A29: 0.2213985368333306,
+    A30: 0.4567040337123796,
   };
 
   for (const row of saw.rows) {
     assertClose(row.vi, expectedSawVi[row.code], 1e-7);
   }
 
-  assert.equal(saw.rankings[0].code, "A11");
-  assert.equal(saw.rankings[1].code, "A8");
-  assert.equal(saw.rankings[2].code, "A10");
-  assert.equal(saw.rankings[saw.rankings.length - 2].code, "A15");
-  assert.equal(saw.rankings[saw.rankings.length - 1].code, "A19");
+  assert.deepEqual(
+    saw.rankings.map((row) => row.code),
+    [
+      "A22",
+      "A11",
+      "A24",
+      "A26",
+      "A8",
+      "A10",
+      "A3",
+      "A14",
+      "A25",
+      "A1",
+      "A12",
+      "A16",
+      "A2",
+      "A9",
+      "A5",
+      "A21",
+      "A6",
+      "A23",
+      "A17",
+      "A27",
+      "A7",
+      "A18",
+      "A13",
+      "A20",
+      "A4",
+      "A15",
+      "A19",
+      "A30",
+      "A29",
+      "A28",
+    ]
+  );
+});
+
+test("Format jawaban kuesioner sesuai sheet RESPONDEN Excel Kelompok 12 (4)", () => {
+  assert.equal(formatQuestionnaireLabel(1), "Sama Penting (Skala 1)");
+  assert.equal(formatQuestionnaireLabel(3), "Kriteria Pertama (Skala 3)");
+  assert.equal(formatQuestionnaireLabel(9), "Kriteria Pertama (Skala 9)");
+  assert.equal(formatQuestionnaireLabel(1 / 3), "Kriteria Kedua (Skala 3)");
+  assert.equal(formatQuestionnaireLabel(1 / 7), "Kriteria Kedua (Skala 7)");
+
+  const r1 = SEED_AHP_RESPONDENTS[0];
+  assert.equal(formatQuestionnaireLabel(r1.upperPairs["C1:C2"]), "Kriteria Kedua (Skala 7)");
+  assert.equal(formatQuestionnaireLabel(r1.upperPairs["C1:C3"]), "Kriteria Pertama (Skala 3)");
+  assert.equal(formatQuestionnaireLabel(r1.upperPairs["C1:C6"]), "Sama Penting (Skala 1)");
+
+  const r10 = SEED_AHP_RESPONDENTS[9];
+  assert.equal(r10.name, "Auf");
+  assert.equal(formatQuestionnaireLabel(r10.upperPairs["C1:C4"]), "Kriteria Pertama (Skala 7)");
 });
 
 test("Audit R1 (Farrel Ega Nur Royyan) memakai rumus AHP Kelompok 12 (AVERAGE CV) secara akurat", () => {
@@ -253,6 +375,6 @@ test("Analisis sensitivitas menjaga total bobot = 1 dan mendeteksi pergeseran pe
   assertClose(res.weightSum, 1, 1e-12);
   assertClose(res.adjustedWeights[0], 0.65, 1e-12);
   assert.equal(res.winnerChanged, true);
-  assert.equal(res.baseWinnerCode, "A11");
+  assert.equal(res.baseWinnerCode, "A22");
   assert.equal(res.newWinnerCode, "A10");
 });

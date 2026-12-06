@@ -6,17 +6,20 @@ import {
   Database,
   LayoutDashboard,
   Scale,
+  Sigma,
   Smartphone,
   Users,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { SpkDataProvider } from "./SpkDataProvider";
 
 const NAV_ITEMS = [
   { href: "/", label: "Beranda", icon: LayoutDashboard },
-  { href: "/responden", label: "Data Responden", icon: Users },
-  { href: "/ahp", label: "Geometric Mean & AHP", icon: Scale },
+  { href: "/responden", label: "Responden", icon: Users },
+  { href: "/geometric-mean", label: "Geometric Mean", icon: Sigma },
+  { href: "/ahp", label: "Perhitungan AHP", icon: Scale },
   { href: "/alternatif", label: "Data Alternatif", icon: Smartphone },
   { href: "/saw", label: "Perhitungan SAW", icon: Calculator },
   { href: "/evaluasi", label: "Evaluasi & Sensitivitas", icon: BarChart3 },
@@ -80,7 +83,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-        {children}
+        <SpkDataProvider>{children}</SpkDataProvider>
       </main>
     </div>
   );

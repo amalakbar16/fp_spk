@@ -36,6 +36,25 @@ export function formatSaatyValue(value: number): string {
   return value.toFixed(3);
 }
 
+export function formatQuestionnaireLabel(value: number): string {
+  if (!Number.isFinite(value) || value <= 0 || Math.abs(value - 1) < 1e-4) {
+    return "Sama Penting (Skala 1)";
+  }
+  if (value > 1) {
+    const scale =
+      Math.abs(value - Math.round(value)) < 1e-4
+        ? Math.round(value)
+        : Number(value.toFixed(2));
+    return `Kriteria Pertama (Skala ${scale})`;
+  }
+  const inv = 1 / value;
+  const scale =
+    Math.abs(inv - Math.round(inv)) < 1e-4
+      ? Math.round(inv)
+      : Number(inv.toFixed(2));
+  return `Kriteria Kedua (Skala ${scale})`;
+}
+
 export function formatCriterionRawValue(
   criterionCode: string,
   value: number
