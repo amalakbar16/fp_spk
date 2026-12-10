@@ -110,20 +110,53 @@ export interface SensitivityResult {
   rows: SensitivityRow[];
 }
 
+export type RespondentSource = "admin" | "public";
+
 export interface AhpRespondent {
   id: number;
   code: string;
   name: string;
   role: string;
+  source: RespondentSource;
   submittedAt: string;
   upperPairs: Record<string, number>;
   ahp: AhpResult;
 }
 
+export interface RespondentResult {
+  respondentId: number;
+  code: string;
+  name: string;
+  role: string;
+  source: RespondentSource;
+  submittedAt: string;
+  upperPairs: Record<string, number>;
+  ahp: AhpResult;
+  isConsistent: boolean;
+  saw: SawResult | null;
+  inconsistentReason: string | null;
+}
+
+export interface RespondentSummary {
+  respondentId: number;
+  code: string;
+  name: string;
+  role: string;
+  source: RespondentSource;
+  submittedAt: string;
+  cr: number;
+  isConsistent: boolean;
+  topRecommendation: {
+    alternativeId: number;
+    code: string;
+    name: string;
+    vi: number;
+  } | null;
+}
+
 export interface SpkPayload {
   criteria: Criterion[];
   respondents: AhpRespondent[];
-  ahp: AhpResult;
   alternatives: Alternative[];
-  saw: SawResult;
+  summaries: RespondentSummary[];
 }

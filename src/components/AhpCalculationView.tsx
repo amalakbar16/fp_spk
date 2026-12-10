@@ -1,8 +1,13 @@
 "use client";
 
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import {
+  buildAhpWeightsTsv,
+  buildPairwiseMatrixTsv,
+} from "@/lib/excel-tsv";
 import { formatDecimal, formatPercent } from "@/lib/format";
 import type { AhpResult, Criterion } from "@/lib/types";
+import { CopyTsvButton } from "./CopyTsvButton";
 
 interface AhpCalculationViewProps {
   criteria: Criterion[];
@@ -19,14 +24,20 @@ export function AhpCalculationView({
     <>
       {/* 1. Matriks Perbandingan Berpasangan */}
       <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">
-            {sectionOffset}. Matriks Perbandingan Berpasangan Kriteria
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Matriks pairwise comparison yang bersumber dari hasil agregasi
-            Geometric Mean seluruh responden beserta jumlah setiap kolom.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              {sectionOffset}. Matriks Perbandingan Berpasangan Kriteria
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Matriks perbandingan berpasangan (pairwise comparison) 6&times;6
+              milik responden beserta jumlah setiap kolom.
+            </p>
+          </div>
+          <CopyTsvButton
+            label="Salin Matriks ke Excel"
+            getText={() => buildPairwiseMatrixTsv(criteria, ahp)}
+          />
         </div>
 
         <div className="overflow-x-auto">
@@ -105,18 +116,24 @@ export function AhpCalculationView({
 
       {/* 2. Matriks Normalisasi & Bobot Prioritas */}
       <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">
-            {sectionOffset + 1}. Matriks Normalisasi &amp; Bobot Prioritas
-            Kriteria
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Setiap sel matriks dibagi jumlah kolomnya (
-            <code className="bg-slate-100 px-1 rounded font-mono">
-              a_ij / total kolom
-            </code>
-            ), lalu dirata-ratakan per baris menjadi Bobot Prioritas (w).
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              {sectionOffset + 1}. Matriks Normalisasi &amp; Bobot Prioritas
+              Kriteria
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Setiap sel matriks dibagi jumlah kolomnya (
+              <code className="bg-slate-100 px-1 rounded font-mono">
+                a_ij / total kolom
+              </code>
+              ), lalu dirata-ratakan per baris menjadi Bobot Prioritas (w).
+            </p>
+          </div>
+          <CopyTsvButton
+            label="Salin Bobot ke Excel"
+            getText={() => buildAhpWeightsTsv(criteria, ahp)}
+          />
         </div>
 
         <div className="overflow-x-auto">

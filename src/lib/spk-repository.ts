@@ -1,8 +1,9 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import {
   buildMatrixFromUpperPairs,
+  closestSaatyValue,
   computeAhp,
-  computeGroupGeometricAhp,
+  isValidSaatyValue,
 } from "./ahp.ts";
 import { calculateCameraScore } from "./camera-score.ts";
 import {
@@ -17,16 +18,18 @@ import {
   setSpkCacheState,
   setSpkInFlightPromise,
 } from "./db.ts";
-import { computeSaw } from "./saw.ts";
 import {
-  ensureDatabaseInitialized,
-  seedDefaultAhpRespondents,
-} from "./seed.ts";
+  computeRespondentResult,
+  computeRespondentSummary,
+} from "./respondent-result.ts";
+import { ensureDatabaseInitialized } from "./seed.ts";
 import type {
   AhpRespondent,
   Alternative,
   AttributeType,
   Criterion,
+  RespondentResult,
+  RespondentSource,
   SpkPayload,
 } from "./types.ts";
 
@@ -45,6 +48,7 @@ interface AhpRespondentRow extends RowDataPacket {
   code: string;
   name: string;
   role: string;
+  source?: RespondentSource;
   submitted_at: string | Date;
 }
 
@@ -133,7 +137,7 @@ async function queryRespondentAndComparisonRows(): Promise<
   const pool = getPool();
   const [[respRows], [compRows]] = await Promise.all([
     pool.query<AhpRespondentRow[]>(
-      "SELECT id, code, name, role, submitted_at FROM ahp_respondents"
+      "SELECT id, code, name, role, source, submitted_at FROM ahp_respondents"
     ),
     pool.query<AhpRespondentComparisonRow[]>(
       "SELECT respondent_id, row_criterion_id, col_criterion_id, value FROM ahp_respondent_comparisons"
@@ -371,6 +375,7 @@ export interface AhpRespondentInput {
   code?: string;
   name: string;
   role?: string;
+  source?: RespondentSource;
   submittedAt?: string;
   upperPairs: Record<string, number>;
 }
@@ -416,7 +421,7 @@ function normalizeUpperPairsInput(
   criteria: Criterion[],
   rawPairs: Record<string, number>
 ): Array<{ rowCriterionId: number; colCriterionId: number; key: string; value: number }> {
-  if (!rawPairs || typeof rawPairs !== "object") {
+  if (!rawPairs || typeof rawPairs !== "object" || Array.isArray(rawPairs)) {
     throw new Error("Data perbandingan berpasangan responden wajib diisi.");
   }
 
@@ -440,9 +445,9 @@ function normalizeUpperPairsInput(
       }
 
       const numVal = Number(val ?? 1);
-      if (!Number.isFinite(numVal) || numVal <= 0) {
+      if (!isValidSaatyValue(numVal)) {
         throw new Error(
-          `Nilai perbandingan ${directKey} harus berupa angka lebih dari 0.`
+          `Nilai perbandingan ${directKey} harus sesuai skala ganjil Saaty (9, 7, 5, 3, 1, 1/3, 1/5, 1/7, atau 1/9).`
         );
       }
 
@@ -450,12 +455,30 @@ function normalizeUpperPairsInput(
         rowCriterionId: rowCrit.id,
         colCriterionId: colCrit.id,
         key: directKey,
-        value: numVal,
+        value: closestSaatyValue(numVal),
       });
     }
   }
 
   return results;
+}
+
+function assertConsistentPairs(
+  criteria: Criterion[],
+  pairs: Array<{ key: string; value: number }>
+) {
+  const upperMap: Record<string, number> = {};
+  for (const pair of pairs) {
+    upperMap[pair.key] = pair.value;
+  }
+  const ahp = computeAhp(criteria, buildMatrixFromUpperPairs(criteria, upperMap));
+  if (!ahp.isConsistent) {
+    throw new Error(
+      `Penilaian tidak konsisten (CR = ${ahp.cr.toFixed(
+        4
+      )} > 0,1000). Mohon sesuaikan perbandingan hingga CR <= 0,10.`
+    );
+  }
 }
 
 function buildAhpRespondentsFromRows(
@@ -512,11 +535,15 @@ function buildAhpRespondentsFromRows(
       const matrix = buildMatrixFromUpperPairs(criteria, upperPairs);
       const ahp = computeAhp(criteria, matrix);
 
+      const source: RespondentSource =
+        row.source === "public" ? "public" : "admin";
+
       return {
         id,
         code: String(row.code),
         name: String(row.name),
         role: String(row.role),
+        source,
         submittedAt: formatSqlDateString(row.submitted_at),
         upperPairs,
         ahp,
@@ -524,15 +551,9 @@ function buildAhpRespondentsFromRows(
     })
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
 
-  const groupAhp = computeGroupGeometricAhp(
-    criteria,
-    respondents.map((r) => r.ahp)
-  );
-
   return {
     criteria,
     respondents,
-    groupAhp,
   };
 }
 
@@ -547,6 +568,15 @@ export async function getAllAhpRespondents(
   return buildAhpRespondentsFromRows(criteria, respRows, compRows);
 }
 
+export async function getRespondentResultById(
+  id: number
+): Promise<RespondentResult | null> {
+  const state = await getFullSpkState();
+  const found = state.respondents.find((r) => r.id === id);
+  if (!found) return null;
+  return computeRespondentResult(found, state.criteria, state.alternatives);
+}
+
 export async function createAhpRespondent(
   input: AhpRespondentInput
 ): Promise<AhpRespondent> {
@@ -557,6 +587,7 @@ export async function createAhpRespondent(
   }
 
   const role = input.role?.trim() || "Mahasiswa Aktif";
+  const source: RespondentSource = input.source === "public" ? "public" : "admin";
   const submittedAt = formatDatetimeForSql(input.submittedAt);
 
   const { criteria, respondents } = await getAllAhpRespondents();
@@ -564,6 +595,7 @@ export async function createAhpRespondent(
     input.code?.trim() || computeNextRespondentCode(respondents)
   ).toUpperCase();
   const pairs = normalizeUpperPairsInput(criteria, input.upperPairs);
+  assertConsistentPairs(criteria, pairs);
 
   const pool = getPool();
   const conn = await pool.getConnection();
@@ -572,9 +604,9 @@ export async function createAhpRespondent(
   try {
     await conn.beginTransaction();
     const [res] = await conn.query<ResultSetHeader>(
-      `INSERT INTO ahp_respondents (code, name, role, submitted_at)
-       VALUES (?, ?, ?, ?)`,
-      [code, name, role, submittedAt]
+      `INSERT INTO ahp_respondents (code, name, role, source, submitted_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      [code, name, role, source, submittedAt]
     );
     newId = res.insertId;
 
@@ -620,6 +652,7 @@ export async function updateAhpRespondent(
 
   const criteria = await getAllCriteria();
   const pairs = normalizeUpperPairsInput(criteria, input.upperPairs);
+  assertConsistentPairs(criteria, pairs);
 
   const pool = getPool();
   const conn = await pool.getConnection();
@@ -688,11 +721,35 @@ export async function deleteAhpRespondent(id: number): Promise<void> {
   clearSpkStateCache();
 }
 
-export async function resetAhpRespondents() {
+export async function deleteInconsistentAhpRespondents(): Promise<{
+  deleted: Array<{ id: number; code: string; name: string; cr: number }>;
+  remaining: AhpRespondent[];
+}> {
   await ensureDatabaseInitialized();
-  await seedDefaultAhpRespondents(true);
-  clearSpkStateCache();
-  return getAllAhpRespondents();
+  const { respondents } = await getAllAhpRespondents();
+  const inconsistent = respondents.filter((r) => !r.ahp.isConsistent);
+
+  if (inconsistent.length > 0) {
+    const pool = getPool();
+    const ids = inconsistent.map((r) => r.id);
+    const placeholders = ids.map(() => "?").join(", ");
+    await pool.query(
+      `DELETE FROM ahp_respondents WHERE id IN (${placeholders})`,
+      ids
+    );
+    clearSpkStateCache();
+  }
+
+  const after = await getAllAhpRespondents();
+  return {
+    deleted: inconsistent.map((r) => ({
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      cr: r.ahp.cr,
+    })),
+    remaining: after.respondents,
+  };
 }
 
 const SPK_CACHE_TTL_MS = 30_000;
@@ -719,19 +776,20 @@ export async function getFullSpkState(options?: {
       queryAlternativeRows(),
       queryRespondentAndComparisonRows(),
     ]);
-    const { respondents, groupAhp } = buildAhpRespondentsFromRows(
+    const { respondents } = buildAhpRespondentsFromRows(
       criteria,
       respRows,
       compRows
     );
-    const saw = computeSaw(criteria, alternatives, groupAhp.weights);
+    const summaries = respondents.map((respondent) =>
+      computeRespondentSummary(respondent, criteria, alternatives)
+    );
 
     return {
       criteria,
       respondents,
-      ahp: groupAhp,
       alternatives,
-      saw,
+      summaries,
     } satisfies SpkPayload;
   })();
 

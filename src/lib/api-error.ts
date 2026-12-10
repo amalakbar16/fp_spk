@@ -12,6 +12,8 @@ export function handleApiError(err: unknown) {
   ) {
     const duplicateMessage = message.includes("uk_ahp_respondents_name")
       ? "Nama responden sudah terdaftar. Gunakan nama lain agar tidak duplikat."
+      : message.includes("uk_users_username")
+      ? "Username sudah digunakan. Pilih username lain."
       : "Kode sudah digunakan. Gunakan kode lain yang unik.";
     return NextResponse.json({ error: duplicateMessage }, { status: 409 });
   }

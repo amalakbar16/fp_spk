@@ -4,6 +4,7 @@ import {
   dropAllTablesForFreshMigration,
   runMigrations,
 } from "./migrate.ts";
+import { hashPassword } from "./password.ts";
 import {
   SEED_AHP_RESPONDENTS,
   SEED_ALTERNATIVES,
@@ -19,13 +20,15 @@ async function createTablesAndSeed(forceReset = false): Promise<void> {
         `SELECT
            (SELECT COUNT(*) FROM criteria) AS c_cnt,
            (SELECT COUNT(*) FROM alternatives) AS a_cnt,
-           (SELECT COUNT(*) FROM ahp_respondents) AS r_cnt`
+           (SELECT COUNT(*) FROM ahp_respondents) AS r_cnt,
+           (SELECT COUNT(*) FROM users) AS u_cnt`
       );
       const counts = rows[0];
       if (
         Number(counts?.c_cnt ?? 0) > 0 &&
         Number(counts?.a_cnt ?? 0) > 0 &&
-        Number(counts?.r_cnt ?? 0) > 0
+        Number(counts?.r_cnt ?? 0) > 0 &&
+        Number(counts?.u_cnt ?? 0) > 0
       ) {
         return;
       }
@@ -78,6 +81,28 @@ async function createTablesAndSeed(forceReset = false): Promise<void> {
   if (respCount === 0) {
     await seedDefaultAhpRespondents();
   }
+
+  await seedDefaultAdminUser();
+}
+
+export async function seedDefaultAdminUser(): Promise<void> {
+  const pool = getPool();
+  const [userCountRows] = await pool.query<RowDataPacket[]>(
+    "SELECT COUNT(*) AS cnt FROM users"
+  );
+  if (Number(userCountRows[0]?.cnt ?? 0) > 0) {
+    return;
+  }
+
+  const username = "admin";
+  const name = "Administrator";
+  const passwordHash = await hashPassword("admin123");
+
+  await pool.query(
+    `INSERT IGNORE INTO users (username, name, password_hash)
+     VALUES (?, ?, ?)`,
+    [username, name, passwordHash]
+  );
 }
 
 export async function seedDefaultAlternatives(

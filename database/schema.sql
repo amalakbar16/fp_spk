@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS `ahp_respondents` (
   `code` VARCHAR(10) NOT NULL,
   `name` VARCHAR(150) NOT NULL,
   `role` VARCHAR(100) NOT NULL,
+  `source` ENUM('admin', 'public') NOT NULL DEFAULT 'admin',
   `submitted_at` DATETIME NOT NULL,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -72,4 +73,15 @@ CREATE TABLE IF NOT EXISTS `ahp_respondent_comparisons` (
   CONSTRAINT `fk_resp_comp_respondent` FOREIGN KEY (`respondent_id`) REFERENCES `ahp_respondents` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_resp_comp_row` FOREIGN KEY (`row_criterion_id`) REFERENCES `criteria` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_resp_comp_col` FOREIGN KEY (`col_criterion_id`) REFERENCES `criteria` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `users` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `username` VARCHAR(50) NOT NULL,
+  `name` VARCHAR(100) NOT NULL,
+  `password_hash` VARCHAR(255) NOT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_users_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -171,6 +171,7 @@ export async function dropAllTablesForFreshMigration(): Promise<void> {
 
   try {
     await conn.query("SET FOREIGN_KEY_CHECKS = 0");
+    await conn.query("DROP TABLE IF EXISTS `users`");
     await conn.query("DROP TABLE IF EXISTS `ahp_respondent_comparisons`");
     await conn.query("DROP TABLE IF EXISTS `ahp_respondents`");
     await conn.query("DROP TABLE IF EXISTS `ahp_comparisons`");

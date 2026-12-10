@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -23,6 +24,7 @@ interface SpkDataContextValue {
 const SpkDataContext = createContext<SpkDataContextValue | null>(null);
 
 export function SpkDataProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const [data, setData] = useState<SpkPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -46,8 +48,12 @@ export function SpkDataProvider({ children }: { children: ReactNode }) {
         }
 
         try {
-          const res = await fetch("/api/spk", { cache: "no-store" });
+          const res = await fetch("/api/admin/state", { cache: "no-store" });
           const json = (await res.json()) as SpkPayload & { error?: string };
+          if (res.status === 401) {
+            router.replace("/admin/login");
+            return null;
+          }
           if (!res.ok) {
             throw new Error(json.error || "Gagal memuat data SPK.");
           }
@@ -68,7 +74,7 @@ export function SpkDataProvider({ children }: { children: ReactNode }) {
       inFlightRef.current = promise;
       return promise;
     },
-    []
+    [router]
   );
 
   useEffect(() => {

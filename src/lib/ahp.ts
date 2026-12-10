@@ -24,21 +24,13 @@ export interface SaatyOption {
 
 export const SAATY_SCALE_OPTIONS: SaatyOption[] = [
   { value: 9, label: "9 - Mutlak lebih penting" },
-  { value: 8, label: "8 - Antara 7 dan 9" },
   { value: 7, label: "7 - Sangat lebih penting" },
-  { value: 6, label: "6 - Antara 5 dan 7" },
   { value: 5, label: "5 - Lebih penting" },
-  { value: 4, label: "4 - Antara 3 dan 5" },
   { value: 3, label: "3 - Sedikit lebih penting" },
-  { value: 2, label: "2 - Antara 1 dan 3" },
   { value: 1, label: "1 - Sama penting" },
-  { value: 1 / 2, label: "1/2 - Antara 1 dan 1/3" },
   { value: 1 / 3, label: "1/3 - Sedikit kurang penting" },
-  { value: 1 / 4, label: "1/4 - Antara 1/3 dan 1/5" },
   { value: 1 / 5, label: "1/5 - Kurang penting" },
-  { value: 1 / 6, label: "1/6 - Antara 1/5 dan 1/7" },
   { value: 1 / 7, label: "1/7 - Sangat kurang penting" },
-  { value: 1 / 8, label: "1/8 - Antara 1/7 dan 1/9" },
   { value: 1 / 9, label: "1/9 - Mutlak kurang penting" },
 ];
 
@@ -154,6 +146,11 @@ export function closestSaatyValue(value: number): number {
   return best;
 }
 
+export function isValidSaatyValue(value: number): boolean {
+  if (!Number.isFinite(value) || value <= 0) return false;
+  return SAATY_SCALE_OPTIONS.some((opt) => Math.abs(opt.value - value) < 1e-4);
+}
+
 /**
  * Membangun matriks pairwise n x n lengkap dari peta pasangan segitiga atas ("C1:C2" -> nilai).
  */
@@ -175,49 +172,4 @@ export function buildMatrixFromUpperPairs(
       return 1;
     })
   );
-}
-
-/**
- * Menghitung matriks agregasi kelompok menggunakan Geometric Mean (AIJ).
- */
-export function computeGeometricMeanMatrix(matrices: number[][][]): number[][] {
-  if (matrices.length === 0) {
-    throw new Error("Daftar matriks tidak boleh kosong.");
-  }
-  const n = matrices[0].length;
-  return Array.from({ length: n }, (_, i) =>
-    Array.from({ length: n }, (_, j) => {
-      if (i === j) return 1;
-      let logSum = 0;
-      for (const m of matrices) {
-        const val = m[i][j];
-        if (!Number.isFinite(val) || val <= 0) {
-          throw new Error("Semua nilai matriks harus lebih besar dari 0.");
-        }
-        logSum += Math.log(val);
-      }
-      return Math.exp(logSum / matrices.length);
-    })
-  );
-}
-
-/**
- * Menggabungkan matriks pairwise seluruh responden dengan Geometric Mean (AIJ)
- * lalu menghitung bobot prioritas dan uji konsistensi AHP (mengacu Excel Kelompok 12).
- */
-export function computeGroupGeometricAhp(
-  criteria: Criterion[],
-  individualAhpResults: AhpResult[]
-): AhpResult {
-  if (individualAhpResults.length === 0) {
-    const identityMatrix = criteria.map((_, i) =>
-      criteria.map((__, j) => (i === j ? 1 : 1))
-    );
-    return computeAhp(criteria, identityMatrix);
-  }
-
-  const geoMatrix = computeGeometricMeanMatrix(
-    individualAhpResults.map((item) => item.pairwiseMatrix)
-  );
-  return computeAhp(criteria, geoMatrix);
 }

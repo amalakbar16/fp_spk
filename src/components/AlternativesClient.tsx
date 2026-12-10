@@ -154,8 +154,8 @@ export function AlternativesClient() {
 
       const isEdit = form.id !== null;
       const url = isEdit
-        ? `/api/alternatives/${form.id}`
-        : "/api/alternatives";
+        ? `/api/admin/alternatives/${form.id}`
+        : "/api/admin/alternatives";
       const method = isEdit ? "PUT" : "POST";
 
       const res = await fetch(url, {
@@ -192,7 +192,7 @@ export function AlternativesClient() {
       setSaving(true);
       setModalError(null);
       setActionError(null);
-      const res = await fetch(`/api/alternatives/${deleteTarget.id}`, {
+      const res = await fetch(`/api/admin/alternatives/${deleteTarget.id}`, {
         method: "DELETE",
       });
       const json = (await res.json()) as { error?: string };
@@ -226,10 +226,10 @@ export function AlternativesClient() {
         </div>
         <div className="flex flex-wrap gap-2 shrink-0 self-start md:self-center">
           <Link
-            href="/saw"
+            href="/admin/responden"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
-            <span>Perhitungan SAW</span>
+            <span>Lihat Responden</span>
             <ArrowRight className="h-4 w-4" />
           </Link>
           <button

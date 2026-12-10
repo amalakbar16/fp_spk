@@ -2,17 +2,20 @@
 
 import {
   ArrowRight,
+  CheckCircle2,
   Edit3,
+  Eye,
   Plus,
-  RotateCcw,
   Search,
   Trash2,
+  Trophy,
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { computeNextRespondentCode } from "@/lib/codes";
-import { formatQuestionnaireLabel, formatSaatyValue } from "@/lib/format";
+import { formatDecimal } from "@/lib/format";
 import type { AhpRespondent } from "@/lib/types";
+import { ModalDialog } from "./ModalDialog";
 import { RespondentModal } from "./RespondentModal";
 import { useSpkData } from "./SpkDataProvider";
 
@@ -34,6 +37,22 @@ export function RespondentsClient() {
     [data?.respondents]
   );
 
+  const summaryById = useMemo(() => {
+    const map = new Map<
+      number,
+      {
+        code: string;
+        name: string;
+        vi: number;
+      } | null
+    >();
+    if (!data) return map;
+    for (const s of data.summaries) {
+      map.set(s.respondentId, s.topRecommendation);
+    }
+    return map;
+  }, [data]);
+
   const filteredRespondents = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
@@ -42,35 +61,10 @@ export function RespondentsClient() {
       (r) =>
         r.code.toLowerCase().includes(q) ||
         r.name.toLowerCase().includes(q) ||
-        r.role.toLowerCase().includes(q)
+        r.role.toLowerCase().includes(q) ||
+        r.source.toLowerCase().includes(q)
     );
   }, [data, search]);
-
-  const pairColumns = useMemo(() => {
-    if (!data) return [];
-    const cols: Array<{
-      no: number;
-      key: string;
-      rowCode: string;
-      rowName: string;
-      colCode: string;
-      colName: string;
-    }> = [];
-    let no = 1;
-    for (let i = 0; i < data.criteria.length; i++) {
-      for (let j = i + 1; j < data.criteria.length; j++) {
-        cols.push({
-          no: no++,
-          key: `${data.criteria[i].code}:${data.criteria[j].code}`,
-          rowCode: data.criteria[i].code,
-          rowName: data.criteria[i].name,
-          colCode: data.criteria[j].code,
-          colName: data.criteria[j].name,
-        });
-      }
-    }
-    return cols;
-  }, [data]);
 
   async function handleSaveRespondent(payload: {
     id: number | null;
@@ -85,8 +79,8 @@ export function RespondentsClient() {
       setActionError(null);
 
       const url = payload.id
-        ? `/api/ahp/respondents/${payload.id}`
-        : "/api/ahp/respondents";
+        ? `/api/admin/respondents/${payload.id}`
+        : "/api/admin/respondents";
       const method = payload.id ? "PUT" : "POST";
 
       const res = await fetch(url, {
@@ -125,7 +119,7 @@ export function RespondentsClient() {
     try {
       setSaving(true);
       setActionError(null);
-      const res = await fetch(`/api/ahp/respondents/${deleteTarget.id}`, {
+      const res = await fetch(`/api/admin/respondents/${deleteTarget.id}`, {
         method: "DELETE",
       });
       const json = (await res.json()) as { error?: string };
@@ -141,28 +135,6 @@ export function RespondentsClient() {
         err instanceof Error ? err.message : "Gagal menghapus responden."
       );
       setDeleteTarget(null);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleResetRespondents() {
-    try {
-      setSaving(true);
-      setActionError(null);
-      const res = await fetch("/api/ahp/respondents", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reset" }),
-      });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(json.error || "Gagal mereset responden.");
-      setNotice("Daftar responden dikembalikan ke 10 responden awal Excel.");
-      await refreshSpk({ silent: true });
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Gagal mereset responden."
-      );
     } finally {
       setSaving(false);
     }
@@ -190,31 +162,18 @@ export function RespondentsClient() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <section className="rounded-xl bg-white border border-slate-200 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900">
             Data Responden Kuesioner
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Tahap 1 — Pengumpulan jawaban kuesioner dari{" "}
-            <strong>{respondents.length} responden</strong> untuk{" "}
-            <strong>{pairColumns.length} pasangan perbandingan kriteria</strong>
-            . Perubahan data otomatis memperbarui{" "}
-            <strong>Geometric Mean</strong>, <strong>Perhitungan AHP</strong>,
-            dan <strong>SAW</strong>.
+            Daftar <strong>{respondents.length} responden konsisten</strong> (CR
+            &le; 0,10). Klik <strong>Detail</strong> untuk menelusuri AHP, SAW,
+            Evaluasi &amp; Sensitivitas masing-masing individu.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0 self-start md:self-center">
-          <button
-            type="button"
-            onClick={handleResetRespondents}
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-          >
-            <RotateCcw className="h-4 w-4" />
-            <span>Reset 10 Responden</span>
-          </button>
           <button
             type="button"
             onClick={() => {
@@ -232,149 +191,164 @@ export function RespondentsClient() {
       </section>
 
       {error && (
-        <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
+        <div
+          role="alert"
+          className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800"
+        >
           {error}
         </div>
       )}
 
       {notice && (
-        <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-4 text-sm text-indigo-900">
+        <div
+          role="status"
+          className="rounded-xl bg-indigo-50 border border-indigo-200 p-4 text-sm text-indigo-900"
+        >
           {notice}
         </div>
       )}
 
-      {/* Tabel Responden + Search */}
       <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-semibold text-slate-800">
-              {filteredRespondents.length} dari {respondents.length} responden
-            </span>
-            <span className="text-xs text-slate-500">
-              · {pairColumns.length} pasangan perbandingan
-            </span>
-          </div>
-          <div className="relative w-full sm:w-80">
+          <span className="text-sm font-semibold text-slate-800">
+            Menampilkan {filteredRespondents.length} dari {respondents.length}{" "}
+            responden
+          </span>
+          <search className="relative w-full sm:w-80">
             <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
-              type="text"
+              type="search"
+              aria-label="Cari kode, nama, atau sumber responden"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari kode (R1), nama, atau peran..."
+              placeholder="Cari kode (R1), nama, atau sumber..."
               className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-1.5 text-sm"
             />
-          </div>
+          </search>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-xs border border-slate-200 border-collapse">
+          <table className="w-full text-xs sm:text-sm border-collapse">
             <thead>
-              <tr className="bg-slate-50 text-slate-700 font-semibold">
-                <th className="border border-slate-200 p-2.5 text-left whitespace-nowrap">
-                  Kode
-                </th>
-                <th className="border border-slate-200 p-2.5 text-left whitespace-nowrap">
-                  Nama &amp; Peran
-                </th>
-                <th className="border border-slate-200 p-2.5 text-left whitespace-nowrap">
-                  Waktu Pengisian
-                </th>
-                {pairColumns.map((pair) => (
-                  <th
-                    key={pair.key}
-                    className="border border-slate-200 p-2.5 text-left whitespace-nowrap min-w-[168px]"
-                    title={`${pair.no}. Antara [${pair.rowName}] dan [${pair.colName}], mana yang lebih utama?`}
-                  >
-                    <div className="font-mono text-[11px] text-indigo-700">
-                      {pair.no}. {pair.rowCode} vs {pair.colCode}
-                    </div>
-                    <div className="text-[11px] font-medium text-slate-600">
-                      {pair.rowName} vs {pair.colName}
-                    </div>
-                  </th>
-                ))}
-                <th className="border border-slate-200 p-2.5 text-right whitespace-nowrap">
-                  Aksi
-                </th>
+              <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold text-slate-600 uppercase">
+                <th className="py-2.5 px-3">Kode</th>
+                <th className="py-2.5 px-3">Nama &amp; Peran</th>
+                <th className="py-2.5 px-3">Tanggal Isi</th>
+                <th className="py-2.5 px-3">Sumber</th>
+                <th className="py-2.5 px-3 text-right">CR</th>
+                <th className="py-2.5 px-3">Status</th>
+                <th className="py-2.5 px-3">Rekomendasi #1</th>
+                <th className="py-2.5 px-3 text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody>
-              {filteredRespondents.map((resp) => (
-                <tr key={resp.id} className="hover:bg-slate-50">
-                  <td className="border border-slate-200 p-2.5 font-mono font-semibold text-slate-800 whitespace-nowrap">
-                    {resp.code}
-                  </td>
-                  <td className="border border-slate-200 p-2.5 whitespace-nowrap">
-                    <p className="font-semibold text-slate-900">{resp.name}</p>
-                    <p className="text-[11px] text-slate-500">{resp.role}</p>
-                  </td>
-                  <td className="border border-slate-200 p-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                    {resp.submittedAt}
-                  </td>
-                  {pairColumns.map((pair) => {
-                    const val = resp.upperPairs[pair.key] ?? 1;
-                    const isFirst = val > 1 + 1e-4;
-                    const isSecond = val < 1 - 1e-4;
-                    return (
-                      <td
-                        key={pair.key}
-                        className="border border-slate-200 p-2.5 whitespace-nowrap align-top"
+            <tbody className="divide-y divide-slate-100">
+              {filteredRespondents.map((resp) => {
+                const top = summaryById.get(resp.id) ?? null;
+                return (
+                  <tr key={resp.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-3 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
+                      {resp.code}
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <p className="font-semibold text-slate-900">{resp.name}</p>
+                      <p className="text-[11px] text-slate-500">{resp.role}</p>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-xs text-slate-600 whitespace-nowrap">
+                      {resp.submittedAt}
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span
+                        className={`inline-flex px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                          resp.source === "public"
+                            ? "bg-sky-50 text-sky-800 border-sky-200"
+                            : "bg-slate-100 text-slate-700 border-slate-200"
+                        }`}
                       >
-                        <div
-                          className={`font-medium ${
-                            isFirst
-                              ? "text-indigo-800"
-                              : isSecond
-                              ? "text-amber-800"
-                              : "text-slate-600"
-                          }`}
+                        {resp.source === "public" ? "Publik" : "Admin"}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
+                      {formatDecimal(resp.ahp.cr, 4)}
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border ${
+                          resp.ahp.isConsistent
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                            : "bg-rose-50 text-rose-800 border-rose-200"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>
+                          {resp.ahp.isConsistent
+                            ? "KONSISTEN"
+                            : "TIDAK KONSISTEN"}
+                        </span>
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      {top ? (
+                        <div>
+                          <p className="inline-flex items-center gap-1 font-medium text-slate-900 text-xs sm:text-sm">
+                            <Trophy className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                            <span>
+                              {top.code} · {top.name}
+                            </span>
+                          </p>
+                          <p className="font-mono text-[11px] text-indigo-700">
+                            Vi = {formatDecimal(top.vi, 4)}
+                          </p>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">-</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <Link
+                          href={`/admin/responden/${resp.id}`}
+                          className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                         >
-                          {formatQuestionnaireLabel(val)}
-                        </div>
-                        <div className="font-mono text-[11px] text-slate-500 mt-0.5">
-                          Saaty: {formatSaatyValue(val)}
-                        </div>
-                      </td>
-                    );
-                  })}
-                  <td className="border border-slate-200 p-2.5 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModalError(null);
-                          setActionError(null);
-                          setEditingRespondent(resp);
-                          setModalOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        <Edit3 className="h-3 w-3" />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(resp)}
-                        disabled={respondents.length <= 1 || saving}
-                        title={
-                          respondents.length <= 1
-                            ? "Minimal 1 responden wajib tersisa"
-                            : `Hapus ${resp.code}`
-                        }
-                        className="inline-flex items-center gap-1 rounded border border-rose-200 px-2 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        <span>Hapus</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>Detail</span>
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setModalError(null);
+                            setActionError(null);
+                            setEditingRespondent(resp);
+                            setModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(resp)}
+                          disabled={respondents.length <= 1 || saving}
+                          title={
+                            respondents.length <= 1
+                              ? "Minimal 1 responden wajib tersisa"
+                              : `Hapus ${resp.code}`
+                          }
+                          className="inline-flex items-center gap-1 rounded border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Hapus</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
               {filteredRespondents.length === 0 && (
                 <tr>
                   <td
-                    colSpan={pairColumns.length + 4}
-                    className="border border-slate-200 py-8 text-center text-sm text-slate-500"
+                    colSpan={8}
+                    className="py-8 text-center text-sm text-slate-500"
                   >
                     Tidak ada responden yang cocok dengan pencarian.
                   </td>
@@ -386,20 +360,19 @@ export function RespondentsClient() {
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600">
           <span>
-            Seluruh jawaban kuesioner di atas dikonversi ke skala Saaty dan
-            diagregasikan pada tahap berikutnya.
+            Setiap responden hanya dapat disimpan jika Rasio Konsistensi (CR)
+            &le; 0,10.
           </span>
           <Link
-            href="/geometric-mean"
+            href="/admin"
             className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-700 shrink-0"
           >
-            <span>Lanjut ke Geometric Mean</span>
+            <span>Kembali ke Dashboard</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
       </section>
 
-      {/* Modal Tambah / Edit Responden */}
       {modalOpen && (
         <RespondentModal
           criteria={criteria}
@@ -416,19 +389,20 @@ export function RespondentsClient() {
         />
       )}
 
-      {/* Modal Konfirmasi Hapus Responden */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-xl bg-white border border-slate-200 p-6 shadow-lg space-y-4">
-            <h3 className="text-base font-bold text-slate-900">
-              Hapus Responden {deleteTarget.code}?
-            </h3>
+      <ModalDialog
+        open={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        title={`Hapus Responden ${deleteTarget?.code ?? ""}?`}
+        maxWidthClass="max-w-md"
+      >
+        {deleteTarget && (
+          <div className="space-y-4">
             <p className="text-sm text-slate-600">
               Responden{" "}
               <strong>
                 {deleteTarget.code} · {deleteTarget.name}
               </strong>{" "}
-              akan dihapus dan bobot Geometric Mean otomatis dihitung ulang.
+              akan dihapus secara permanen dari database.
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -442,14 +416,14 @@ export function RespondentsClient() {
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={saving}
-                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-60"
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
               >
                 {saving ? "Menghapus..." : "Ya, Hapus"}
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
     </div>
   );
 }
