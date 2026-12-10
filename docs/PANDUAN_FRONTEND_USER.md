@@ -40,7 +40,7 @@ Agar panel admin dan mesin perhitungan tetap stabil, hindari mengubah file berik
    npm install
    ```
 2. Siapkan environment variable:
-   - Salin `.env.example` menjadi `.env` (atau `.env.local`), lalu isi kredensial database MySQL / TiDB serta `SESSION_SECRET`.
+   - Salin `.env.example` menjadi `.env` (atau `.env.local`), lalu isi kredensial database MySQL / TiDB (tidak perlu mengatur `SESSION_SECRET`).
 3. *(Jika memakai database lokal baru)* jalankan migrasi & seed awal:
    ```powershell
    npm run db:migrate

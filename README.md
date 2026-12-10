@@ -27,7 +27,7 @@ Aplikasi web **Sistem Pendukung Keputusan (SPK)** pemilihan smartphone bagi maha
 
 ## Setup & Menjalankan Aplikasi
 
-1. Salin `.env.example` ke `.env` (atau `.env.local`), sesuaikan konfigurasi database serta atur `SESSION_SECRET` (kunci HMAC cookie sesi minimal 16 karakter).
+1. Salin `.env.example` ke `.env` (atau `.env.local`), lalu sesuaikan konfigurasi database.
 2. Jalankan migration & seed database (`001`–`007`):
    ```powershell
    npm run db:migrate:status

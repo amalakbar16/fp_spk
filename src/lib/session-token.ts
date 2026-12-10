@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export const ADMIN_SESSION_COOKIE = "spk_admin_session";
 export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -14,12 +14,20 @@ function getSessionSecret(): string {
   if (configured && configured.length >= 16) {
     return configured;
   }
-  if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "Environment variable SESSION_SECRET wajib diatur (minimal 16 karakter)."
-    );
-  }
-  return "dev-only-fallback-session-secret-change-in-env";
+
+  // Turunkan kunci HMAC 256-bit secara deterministik dari konfigurasi server/DB
+  // agar login admin tetap berjalan tanpa mewajibkan SESSION_SECRET di .env.
+  const seedMaterial = [
+    process.env.DATABASE_URL?.trim() ?? "",
+    process.env.DB_HOST?.trim() ?? "",
+    process.env.DB_PORT?.trim() ?? "",
+    process.env.DB_USER?.trim() ?? "",
+    process.env.DB_PASSWORD ?? "",
+    process.env.DB_NAME?.trim() ?? "",
+    "fp_spk_smartphone_admin_session_v1",
+  ].join("|");
+
+  return createHash("sha256").update(seedMaterial).digest("hex");
 }
 
 function signData(data: string, secret: string): string {

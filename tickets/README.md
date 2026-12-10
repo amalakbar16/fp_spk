@@ -75,3 +75,4 @@ Folder `tickets/` digunakan untuk mendokumentasikan **setiap rencana, setup awal
 | `039` | Diagnosis Pertanyaan Tidak Konsisten pada Form Modal Admin | `DONE` | [039-diagnosis-inkonsistensi-di-modal-admin.md](./039-diagnosis-inkonsistensi-di-modal-admin.md) |
 | `040` | Hapus Tombol Reset Data Responden, Ringkasan Perbandingan Dashboard & Switcher Detail | `DONE` | [040-hapus-reset-upgrade-dashboard-dan-switcher-detail.md](./040-hapus-reset-upgrade-dashboard-dan-switcher-detail.md) |
 | `041` | Penomoran Ulang Responden Dimulai dari R1 (Vano) dan R2 (budi) | `DONE` | [041-penomoran-responden-urut-r1-r2.md](./041-penomoran-responden-urut-r1-r2.md) |
+| `042` | Penghapusan Kewajiban `SESSION_SECRET` di `.env` (Kunci Sesi Otomatis) | `DONE` | [042-hapus-kewajiban-session-secret-env.md](./042-hapus-kewajiban-session-secret-env.md) |

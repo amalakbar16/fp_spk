@@ -47,3 +47,29 @@ test("Signed session token memverifikasi payload valid, menolak manipulasi, dan 
   assert.equal(verifySignedSessionToken(undefined), null);
   assert.equal(verifySignedSessionToken("invalid-token"), null);
 });
+
+test("Signed session token tetap bekerja di mode production tanpa SESSION_SECRET di env", () => {
+  const mutableEnv = process.env as Record<string, string | undefined>;
+  const prevNodeEnv = mutableEnv.NODE_ENV;
+  const prevSecret = mutableEnv.SESSION_SECRET;
+  try {
+    mutableEnv.NODE_ENV = "production";
+    delete mutableEnv.SESSION_SECRET;
+
+    const now = 1_700_000_000_000;
+    const { token } = createSignedSessionToken(
+      { userId: 7, username: "admin" },
+      now
+    );
+    const parsed = verifySignedSessionToken(token, now + 500);
+    assert.equal(parsed?.userId, 7);
+    assert.equal(parsed?.username, "admin");
+  } finally {
+    mutableEnv.NODE_ENV = prevNodeEnv;
+    if (prevSecret !== undefined) {
+      mutableEnv.SESSION_SECRET = prevSecret;
+    } else {
+      delete mutableEnv.SESSION_SECRET;
+    }
+  }
+});
